@@ -18,6 +18,11 @@ export type SourceModel = Source & {
   readonly isConnected: boolean;
   /** Agent status; defaults to "not-connected" when no agent is present. */
   readonly displayStatus: Agent["status"];
+  /**
+   * Whether the source appliance supports in-place update with the served image.
+   * Null when the API does not provide the field.
+   */
+  readonly applianceUpdateSupported: boolean | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -38,11 +43,13 @@ export const createSourceModel = (raw: Source): SourceModel => {
   const isReady =
     agentStatus === "up-to-date" ||
     (Boolean(raw.onPremises) && raw.inventory !== undefined);
+  const applianceUpdateSupported = raw.applianceUpdateSupported ?? null;
 
   return {
     ...raw,
     isReady,
     isConnected,
     displayStatus,
+    applianceUpdateSupported,
   };
 };
