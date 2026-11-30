@@ -1,4 +1,4 @@
-import { Alert, Button } from "@patternfly/react-core";
+import { Alert, Button, Stack, StackItem } from "@patternfly/react-core";
 import React from "react";
 import { Navigate } from "react-router-dom";
 
@@ -12,14 +12,18 @@ export const HomeLandingRedirect: React.FC = () => {
 
   if (vm.error) {
     return (
-      <div>
-        <Alert isInline variant="danger" title="Failed to load assessments">
-          {vm.error.message || "An unexpected error occurred."}
-        </Alert>
-        <Button variant="primary" onClick={vm.retry}>
-          Retry
-        </Button>
-      </div>
+      <Stack hasGutter>
+        <StackItem>
+          <Alert isInline variant="danger" title="Failed to load assessments">
+            {vm.error.message || "An unexpected error occurred."}
+          </Alert>
+        </StackItem>
+        <StackItem>
+          <Button variant="primary" onClick={vm.retry}>
+            Retry
+          </Button>
+        </StackItem>
+      </Stack>
     );
   }
 

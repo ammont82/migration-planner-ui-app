@@ -861,7 +861,7 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
       />
       {deleteTarget && (
         <ConfirmationModal
-          title="Delete Environment"
+          title="Delete discovery appliance?"
           titleIconVariant="warning"
           isOpen={Boolean(deleteTarget)}
           isDisabled={vm.isDeletingAndRefreshing}
@@ -873,10 +873,8 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
           }}
           onClose={() => setDeleteTarget(null)}
         >
-          Are you sure you want to delete{" "}
-          <b>{deleteTarget.name || "this environment"}</b>?
-          <br />
-          To use it again, create a new discovery image and redeploy it.
+          <b>{deleteTarget.name || "this environment"}</b> will be removed from
+          the Migration Advisor console.
         </ConfirmationModal>
       )}
       <ConfirmationModal
