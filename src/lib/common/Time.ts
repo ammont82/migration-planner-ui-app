@@ -45,6 +45,111 @@ export function humanizeDate(when: Date): string {
   return "just now";
 }
 
+/** Midnight at the start of the local calendar day for `ms`. */
+export function startOfLocalDayMs(ms: number): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+/**
+ * Proleptic Gregorian day index from local calendar components (`month` 0–11).
+ * Elapsed ms between local midnights can be 23h or 25h on DST boundaries; ordinals stay correct.
+ */
+const localCalendarDayOrdinal = (
+  year: number,
+  month: number,
+  day: number,
+): number => {
+  const a = Math.floor((14 - (month + 1)) / 12);
+  const y = year + 4800 - a;
+  const m = month + 1 + 12 * a - 3;
+  return (
+    day +
+    Math.floor((153 * m + 2) / 5) +
+    365 * y +
+    Math.floor(y / 4) -
+    Math.floor(y / 100) +
+    Math.floor(y / 400) -
+    32045
+  );
+};
+
+const localCalendarDayOrdinalFromMs = (ms: number): number => {
+  const d = new Date(ms);
+  return localCalendarDayOrdinal(d.getFullYear(), d.getMonth(), d.getDate());
+};
+
+/**
+ * Whole local calendar days from `itemMs` to `nowMs` (0 = same day, 1 = yesterday).
+ * Negative when `itemMs` falls on a local day after `nowMs`.
+ */
+export function localCalendarDaysBefore(nowMs: number, itemMs: number): number {
+  return (
+    localCalendarDayOrdinalFromMs(nowMs) - localCalendarDayOrdinalFromMs(itemMs)
+  );
+}
+
+export function isSameLocalCalendarDay(aMs: number, bMs: number): boolean {
+  return startOfLocalDayMs(aMs) === startOfLocalDayMs(bMs);
+}
+
+/** Matches assessment table timestamp column filter queries (local calendar days). */
+export function matchesTimestampFilterQuery(
+  itemMs: number,
+  nowMs: number,
+  filterValue: string,
+): boolean {
+  if (!itemMs) {
+    return false;
+  }
+  const query = filterValue.trim().toLowerCase();
+  const daysBefore = localCalendarDaysBefore(nowMs, itemMs);
+
+  if (query === "today") {
+    return daysBefore === 0;
+  }
+  if (query === "yesterday") {
+    return daysBefore === 1;
+  }
+  if (query === "last 7 days" || query === "past 7 days" || query === "week") {
+    return daysBefore >= 0 && daysBefore < 7;
+  }
+  if (
+    query === "last 30 days" ||
+    query === "past 30 days" ||
+    query === "month" ||
+    query === "last month"
+  ) {
+    return daysBefore >= 0 && daysBefore < 30;
+  }
+
+  const rel = query.match(/(\d+)\s*(d|day|days)\b/);
+  if (rel) {
+    const days = Number(rel[1]);
+    if (!Number.isNaN(days)) {
+      return daysBefore >= 0 && daysBefore < days;
+    }
+  }
+
+  const isoDateOnly = filterValue.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoDateOnly) {
+    const y = Number(isoDateOnly[1]);
+    const m = Number(isoDateOnly[2]) - 1;
+    const d = Number(isoDateOnly[3]);
+    const item = new Date(itemMs);
+    return (
+      item.getFullYear() === y && item.getMonth() === m && item.getDate() === d
+    );
+  }
+
+  const parsed = new Date(filterValue);
+  if (!Number.isNaN(parsed.getTime())) {
+    return isSameLocalCalendarDay(itemMs, parsed.getTime());
+  }
+
+  return formatRelativeTime(itemMs).toLowerCase().includes(query);
+}
+
 /** Long-form timestamp for assessment tables and report headers. */
 export function formatAssessmentDateTime(
   when?: string | number | Date,

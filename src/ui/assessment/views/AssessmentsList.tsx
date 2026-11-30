@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 
-import { formatRelativeTime } from "../../../lib/common/Time";
+import { matchesTimestampFilterQuery } from "../../../lib/common/Time";
 import type { AssessmentModel } from "../../../models/AssessmentModel";
 import {
   getAssessmentDataCollectedMs,
@@ -118,117 +118,23 @@ export const AssessmentsList: React.FC<AssessmentsListProps> = ({
           break;
         case Columns.ImportedToConsole:
         case "Imported to console": {
-          const query = filterValue.trim().toLowerCase();
           // eslint-disable-next-line react-hooks/purity
           const nowMs = Date.now();
-          const oneDayMs = 24 * 60 * 60 * 1000;
-          const matchByRule = (itemMs: number): boolean => {
-            if (!itemMs) {
-              return false;
-            }
-            const diffDays = Math.floor((nowMs - itemMs) / oneDayMs);
-
-            // Common quick filters
-            if (query === "today") return diffDays === 0;
-            if (query === "yesterday") return diffDays === 1;
-            if (
-              query === "last 7 days" ||
-              query === "past 7 days" ||
-              query === "week"
-            )
-              return diffDays >= 0 && diffDays < 7;
-            if (
-              query === "last 30 days" ||
-              query === "past 30 days" ||
-              query === "month" ||
-              query === "last month"
-            )
-              return diffDays >= 0 && diffDays < 30;
-
-            // Numeric relative: e.g., "3 days", "10d"
-            const rel = query.match(/(\d+)\s*(d|day|days)\b/);
-            if (rel) {
-              const days = Number(rel[1]);
-              if (!Number.isNaN(days)) {
-                return diffDays >= 0 && diffDays < days;
-              }
-            }
-
-            // Date input: try to parse and match same calendar date
-            const parsed = new Date(filterValue);
-            if (!Number.isNaN(parsed.getTime())) {
-              const targetY = parsed.getFullYear();
-              const targetM = parsed.getMonth();
-              const targetD = parsed.getDate();
-              const d = new Date(itemMs);
-              return (
-                d.getFullYear() === targetY &&
-                d.getMonth() === targetM &&
-                d.getDate() === targetD
-              );
-            }
-
-            // Fallback: substring on rendered label (e.g., "today", "1 day ago")
-            return formatRelativeTime(itemMs).toLowerCase().includes(query);
-          };
-
-          filtered = filtered.filter((i) => matchByRule(i.importedMs ?? 0));
+          filtered = filtered.filter((i) =>
+            matchesTimestampFilterQuery(i.importedMs ?? 0, nowMs, filterValue),
+          );
           break;
         }
         case Columns.DataCollectedOn:
         case "Data collected on": {
-          const query = filterValue.trim().toLowerCase();
           // eslint-disable-next-line react-hooks/purity
           const nowMs = Date.now();
-          const oneDayMs = 24 * 60 * 60 * 1000;
-          const matchByRule = (itemMs: number): boolean => {
-            if (!itemMs) {
-              return false;
-            }
-            const diffDays = Math.floor((nowMs - itemMs) / oneDayMs);
-
-            if (query === "today") return diffDays === 0;
-            if (query === "yesterday") return diffDays === 1;
-            if (
-              query === "last 7 days" ||
-              query === "past 7 days" ||
-              query === "week"
-            )
-              return diffDays >= 0 && diffDays < 7;
-            if (
-              query === "last 30 days" ||
-              query === "past 30 days" ||
-              query === "month" ||
-              query === "last month"
-            )
-              return diffDays >= 0 && diffDays < 30;
-
-            const rel = query.match(/(\d+)\s*(d|day|days)\b/);
-            if (rel) {
-              const days = Number(rel[1]);
-              if (!Number.isNaN(days)) {
-                return diffDays >= 0 && diffDays < days;
-              }
-            }
-
-            const parsed = new Date(filterValue);
-            if (!Number.isNaN(parsed.getTime())) {
-              const targetY = parsed.getFullYear();
-              const targetM = parsed.getMonth();
-              const targetD = parsed.getDate();
-              const d = new Date(itemMs);
-              return (
-                d.getFullYear() === targetY &&
-                d.getMonth() === targetM &&
-                d.getDate() === targetD
-              );
-            }
-
-            return formatRelativeTime(itemMs).toLowerCase().includes(query);
-          };
-
           filtered = filtered.filter((i) =>
-            matchByRule(i.dataCollectedMs ?? 0),
+            matchesTimestampFilterQuery(
+              i.dataCollectedMs ?? 0,
+              nowMs,
+              filterValue,
+            ),
           );
           break;
         }

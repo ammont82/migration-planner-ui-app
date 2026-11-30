@@ -21,6 +21,7 @@ import { t_global_icon_color_status_info_default as globalInfoColor100 } from "@
 import React, { useMemo } from "react";
 import { Link } from "react-router-dom";
 
+import { formatAssessmentDateTime } from "../../../lib/common/Time";
 import { themePopoverFlyoutProps } from "../../../lib/patternfly/flyoutAppendTo";
 import { OVASetUpInstructions } from "../../core/components/OVASetUpInstructions";
 import { safeExternalUrl } from "../../core/utils/urlValidation";
@@ -164,7 +165,7 @@ export function AgentStatusView({
                 />
               ) : uploadedManually && !statusInfo ? (
                 <Content>
-                  <Content component="p">{`Last updated via inventory file on ${updatedAt ? new Date(updatedAt).toLocaleString() : "-"}`}</Content>
+                  <Content component="p">{`Last updated via inventory file on ${formatAssessmentDateTime(updatedAt)}`}</Content>
                 </Content>
               ) : (
                 <Content>

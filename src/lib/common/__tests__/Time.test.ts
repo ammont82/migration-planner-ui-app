@@ -6,7 +6,11 @@ import {
   formatAssessmentDateTime,
   formatRelativeTime,
   humanizeDate,
+  isSameLocalCalendarDay,
+  localCalendarDaysBefore,
+  matchesTimestampFilterQuery,
   sleep,
+  startOfLocalDayMs,
   Time,
 } from "../Time";
 
@@ -283,6 +287,87 @@ describe("humanizeDate", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Tests — local calendar day helpers
+// ---------------------------------------------------------------------------
+
+const withTimezone = <T>(tz: string, run: () => T): T => {
+  const previousTz = process.env.TZ;
+  process.env.TZ = tz;
+  try {
+    return run();
+  } finally {
+    if (previousTz === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = previousTz;
+    }
+  }
+};
+
+describe("localCalendarDaysBefore", () => {
+  it("counts whole local calendar days, not rolling 24-hour windows", () => {
+    const now = new Date(2026, 5, 18, 1, 0).getTime();
+    const earlierSameDay = new Date(2026, 5, 18, 0, 30).getTime();
+    const yesterdayLate = new Date(2026, 5, 17, 23, 0).getTime();
+
+    expect(localCalendarDaysBefore(now, earlierSameDay)).toBe(0);
+    expect(localCalendarDaysBefore(now, yesterdayLate)).toBe(1);
+  });
+
+  it("counts one calendar day across US spring-forward (America/New_York)", () => {
+    withTimezone("America/New_York", () => {
+      const march8 = new Date(2026, 2, 8, 15, 0).getTime();
+      const march9 = new Date(2026, 2, 9, 10, 0).getTime();
+      const midnightGapMs =
+        startOfLocalDayMs(march9) - startOfLocalDayMs(march8);
+
+      expect(midnightGapMs).toBe(23 * 60 * 60 * 1000);
+      expect(localCalendarDaysBefore(march9, march8)).toBe(1);
+    });
+  });
+});
+
+describe("isSameLocalCalendarDay", () => {
+  it("matches timestamps on the same local date", () => {
+    const morning = new Date(2026, 5, 18, 8, 0).getTime();
+    const evening = new Date(2026, 5, 18, 20, 0).getTime();
+    const nextDay = new Date(2026, 5, 19, 0, 1).getTime();
+
+    expect(isSameLocalCalendarDay(morning, evening)).toBe(true);
+    expect(isSameLocalCalendarDay(morning, nextDay)).toBe(false);
+  });
+});
+
+describe("matchesTimestampFilterQuery", () => {
+  it("matches today and yesterday by local calendar day", () => {
+    const now = new Date(2026, 5, 18, 12, 0).getTime();
+    const todayMorning = new Date(2026, 5, 18, 1, 0).getTime();
+    const yesterday = new Date(2026, 5, 17, 15, 0).getTime();
+
+    expect(matchesTimestampFilterQuery(todayMorning, now, "today")).toBe(true);
+    expect(matchesTimestampFilterQuery(yesterday, now, "today")).toBe(false);
+    expect(matchesTimestampFilterQuery(yesterday, now, "yesterday")).toBe(true);
+  });
+
+  it("does not treat a 23-hour-old timestamp as today", () => {
+    const now = new Date(2026, 5, 18, 1, 0).getTime();
+    const previousCalendarDay = new Date(2026, 5, 17, 2, 0).getTime();
+
+    expect(matchesTimestampFilterQuery(previousCalendarDay, now, "today")).toBe(
+      false,
+    );
+  });
+
+  it("matches ISO date-only filter against local calendar day", () => {
+    const item = new Date(2026, 5, 18, 14, 30).getTime();
+    const now = new Date(2026, 5, 20, 9, 0).getTime();
+
+    expect(matchesTimestampFilterQuery(item, now, "2026-06-18")).toBe(true);
+    expect(matchesTimestampFilterQuery(item, now, "2026-06-17")).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Tests — formatAssessmentDateTime
 // ---------------------------------------------------------------------------
 
@@ -296,6 +381,19 @@ describe("formatAssessmentDateTime", () => {
     const formatted = formatAssessmentDateTime("2026-06-18T08:20:00.000Z");
     expect(formatted).toContain("2026");
     expect(formatted).toContain("June");
+  });
+
+  it("includes a short timezone label", () => {
+    const formatted = formatAssessmentDateTime("2026-06-18T08:20:00.000Z");
+    expect(formatted).toMatch(
+      /\b(?:GMT|UTC|[A-Z]{2,5}|[+-]\d{1,2}(?::\d{2})?)\b/,
+    );
+  });
+
+  it("formats epoch milliseconds like ISO strings", () => {
+    const iso = "2026-06-18T08:20:00.000Z";
+    const ms = new Date(iso).getTime();
+    expect(formatAssessmentDateTime(ms)).toBe(formatAssessmentDateTime(iso));
   });
 });
 
