@@ -123,7 +123,8 @@ export const CreateRvtoolsAssessmentModal: React.FC<
     onClose();
   };
 
-  const handleSubmit = (): void => {
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
     if (!vm.validateForm() || !vm.canSubmit) {
       return;
     }
@@ -189,7 +190,7 @@ export const CreateRvtoolsAssessmentModal: React.FC<
             </StackItem>
           ) : null}
           <StackItem>
-            <Form>
+            <Form id="rvtools-assessment-form" onSubmit={handleSubmit}>
               {mode === "create" && (
                 <FormGroup
                   label="Assessment name"
@@ -275,7 +276,8 @@ export const CreateRvtoolsAssessmentModal: React.FC<
         <Button
           key="create"
           variant="primary"
-          onClick={handleSubmit}
+          type="submit"
+          form="rvtools-assessment-form"
           isDisabled={isButtonDisabled}
           isLoading={isLoading || isJobProcessing || isNavigatingToReport}
         >
