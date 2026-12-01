@@ -28,7 +28,7 @@
     "@hookform/resolvers": "^7.0.9",
     "@openshift-migration-advisor/ioc": "0.33.1",
     "@openshift-migration-advisor/planner-sdk": "0.33.1-83d48c285fee",
-    "@openshift-migration-advisor/shared-components": "0.33.1",
+    "@openshift-migration-advisor/shared-components": "0.34.0-4cf237b147ec",
     "@patternfly/react-charts": "^8.7.0",
     "@patternfly/react-component-groups": "^6.7.0",
     "@patternfly/react-core": "^6.7.0",

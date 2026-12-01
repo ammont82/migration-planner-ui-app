@@ -737,6 +737,12 @@ describe("useReportPageViewModel", () => {
       expect(result.current.activeReportTab).toBe("manual-details");
     });
 
+    it("opens the inventory details tab from the query string", () => {
+      mockReportSearch = "tab=inventory-details";
+      const { result } = renderHook(() => useReportPageViewModel());
+      expect(result.current.activeReportTab).toBe("inventory-details");
+    });
+
     it("stores the selected report tab in the query string", () => {
       const { result } = renderHook(() => useReportPageViewModel());
 

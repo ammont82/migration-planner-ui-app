@@ -1,10 +1,18 @@
+export const INVENTORY_DETAILS_TAB = "inventory-details" as const;
 export const MANUAL_ENVIRONMENT_DETAILS_TAB = "manual-details" as const;
 
 export type ReportContentTab =
-  "report" | "recommendations" | typeof MANUAL_ENVIRONMENT_DETAILS_TAB;
+  | "report"
+  | typeof INVENTORY_DETAILS_TAB
+  | "recommendations"
+  | typeof MANUAL_ENVIRONMENT_DETAILS_TAB;
 
 export const reportTabFromSearch = (value: string | null): ReportContentTab => {
-  if (value === "recommendations" || value === MANUAL_ENVIRONMENT_DETAILS_TAB) {
+  if (
+    value === INVENTORY_DETAILS_TAB ||
+    value === "recommendations" ||
+    value === MANUAL_ENVIRONMENT_DETAILS_TAB
+  ) {
     return value;
   }
   return "report";

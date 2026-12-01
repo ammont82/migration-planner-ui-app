@@ -37,13 +37,17 @@ import { HOME_TAB_LABELS } from "../../home/constants";
 import { fromGroupOptionId } from "../helpers/groupViewModel";
 import { useReportPageViewModel } from "../view-models/useReportPageViewModel";
 import { Dashboard } from "./assessment-report/Dashboard";
+import { InventoryDetailsPanel } from "./assessment-report/InventoryDetailsPanel";
 import { ReportFilterBar } from "./assessment-report/ReportFilterBar";
 import { ReportSourceStatus } from "./assessment-report/ReportSourceStatus";
 import { DeployOvaBanner } from "./DeployOvaBanner";
 import { ExportReportButton } from "./ExportReportButton";
 import { ManualEnvironmentDetailsPanel } from "./manual-environment/ManualEnvironmentDetailsPanel";
 import { MigrationRecommendations } from "./migration-recommendations/MigrationRecommendations";
-import { MANUAL_ENVIRONMENT_DETAILS_TAB } from "./migration-recommendations/types";
+import {
+  INVENTORY_DETAILS_TAB,
+  MANUAL_ENVIRONMENT_DETAILS_TAB,
+} from "./migration-recommendations/types";
 import { RvtoolsUploadWarning } from "./rvtools/RvtoolsUploadWarning";
 
 const ReportContent: React.FC = () => {
@@ -334,6 +338,7 @@ const ReportContent: React.FC = () => {
           onSelect={(_event, tabIndex) => {
             if (
               tabIndex === "report" ||
+              tabIndex === INVENTORY_DETAILS_TAB ||
               tabIndex === "recommendations" ||
               tabIndex === MANUAL_ENVIRONMENT_DETAILS_TAB
             ) {
@@ -346,6 +351,11 @@ const ReportContent: React.FC = () => {
             eventKey="report"
             title={<TabTitleText>Migration report</TabTitleText>}
             tabContentId="assessment-report-panel"
+          />
+          <Tab
+            eventKey={INVENTORY_DETAILS_TAB}
+            title={<TabTitleText>Inventory details</TabTitleText>}
+            tabContentId="assessment-inventory-details-panel"
           />
           <Tab
             eventKey={MANUAL_ENVIRONMENT_DETAILS_TAB}
@@ -405,6 +415,68 @@ const ReportContent: React.FC = () => {
                     vms={vm.scopedClusterView.viewVms}
                     cpuCores={vm.scopedClusterView.cpuCores}
                     ramGB={vm.scopedClusterView.ramGB}
+                    clusters={vm.scopedClusterView.viewClusters}
+                    isAggregateView={vm.scopedClusterView.isAggregateView}
+                    clusterFound={vm.scopedClusterView.clusterFound}
+                    vcenterVersion={vm.vcenterVersion}
+                    vcenterId={vm.vcenterId}
+                  />
+                ) : (
+                  <Bullseye>
+                    <Content component={ContentVariants.p}>
+                      {vm.clusterView.isAggregateView
+                        ? "This assessment does not have report data yet."
+                        : "No data is available for the selected cluster."}
+                    </Content>
+                  </Bullseye>
+                )}
+              </StackItem>
+            </Stack>
+          </TabContentBody>
+        </TabContent>
+        <TabContent
+          eventKey={INVENTORY_DETAILS_TAB}
+          id="assessment-inventory-details-panel"
+          activeKey={vm.activeReportTab}
+          hidden={vm.activeReportTab !== INVENTORY_DETAILS_TAB}
+          aria-label="Inventory details"
+        >
+          <TabContentBody>
+            <Stack hasGutter>
+              <StackItem>
+                <ReportFilterBar
+                  clusterView={vm.clusterView}
+                  clusterSelectDisabled={vm.clusterSelectDisabled}
+                  isClusterSelectOpen={vm.isClusterSelectOpen}
+                  onClusterSelectOpenChange={vm.setClusterSelectOpen}
+                  onClusterSelect={handleClusterSelect}
+                  viewingGroupView={vm.viewingGroupView}
+                  isViewingGroupSelectOpen={vm.isGroupSelectOpen}
+                  onViewingGroupSelectOpenChange={vm.setGroupSelectOpen}
+                  onViewingGroupSelect={(_event, value) => {
+                    if (typeof value === "string") {
+                      vm.selectGroup(fromGroupOptionId(value));
+                    }
+                  }}
+                  vcenterView={vm.vcenterFilterView}
+                  isVcenterSelectOpen={vm.isVcenterSelectOpen}
+                  onVcenterSelectOpenChange={vm.setVcenterSelectOpen}
+                  onVcenterSelect={(_event, value) => {
+                    if (typeof value === "string") {
+                      vm.selectVcenterScope(fromGroupOptionId(value));
+                    }
+                  }}
+                  viewingScopeSummary={vm.viewingScopeSummary}
+                />
+              </StackItem>
+              <StackItem>
+                {vm.isReportInventoryLoading && !vm.scopedClusterView ? (
+                  <Bullseye>
+                    <Spinner size="lg" />
+                  </Bullseye>
+                ) : vm.scopedClusterView ? (
+                  <InventoryDetailsPanel
+                    infra={vm.scopedClusterView.viewInfra}
                     clusters={vm.scopedClusterView.viewClusters}
                     isAggregateView={vm.scopedClusterView.isAggregateView}
                     clusterFound={vm.scopedClusterView.clusterFound}
