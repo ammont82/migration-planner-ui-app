@@ -10,20 +10,16 @@ import {
   ErrorTable,
   HostPowerStates,
   HostsOverview,
-  InfrastructureSummary,
   NetworkOverview,
   OSDistribution,
   type OSDistributionEntry,
   StorageOverview,
-  VCenterClusterDetails,
   VMMigrationStatus,
   VmPowerStates,
   WarningsTable,
 } from "@openshift-migration-advisor/shared-components";
 import { Gallery, GalleryItem, Grid, GridItem } from "@patternfly/react-core";
 import React from "react";
-
-import { useDashboardViewModel } from "../../view-models/useDashboardViewModel";
 
 interface Props {
   infra: Infra;
@@ -45,18 +41,9 @@ export const Dashboard: React.FC<Props> = ({
   clusters,
   isAggregateView = true,
   clusterFound = true,
-  vcenterVersion,
-  vcenterId,
+  vcenterVersion: _vcenterVersion,
+  vcenterId: _vcenterId,
 }) => {
-  const { infrastructureSummary, clusterDetailRows, selectedClusterDetails } =
-    useDashboardViewModel({
-      infra,
-      vcenterVersion,
-      vcenterId,
-      clusters,
-      isAggregateView,
-    });
-
   // Transform osInfo to include both count and supported fields, fallback to os with supported=true if osInfo is undefined
   const osData = vms.osInfo
     ? Object.entries(vms.osInfo).reduce(
@@ -98,16 +85,6 @@ export const Dashboard: React.FC<Props> = ({
 
   return (
     <Grid hasGutter>
-      <GridItem>
-        <InfrastructureSummary summary={infrastructureSummary} />
-      </GridItem>
-      <GridItem>
-        <VCenterClusterDetails
-          isAggregateView={isAggregateView}
-          rows={clusterDetailRows}
-          details={selectedClusterDetails}
-        />
-      </GridItem>
       <GridItem>
         <Gallery hasGutter minWidths={{ default: "40%" }}>
           <GalleryItem>

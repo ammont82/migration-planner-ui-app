@@ -104,6 +104,12 @@ vi.mock("../assessment-report/Dashboard", () => ({
   Dashboard: (): React.ReactElement => <div data-testid="dashboard" />,
 }));
 
+vi.mock("../assessment-report/InventoryDetailsPanel", () => ({
+  InventoryDetailsPanel: (): React.ReactElement => (
+    <div data-testid="inventory-details" />
+  ),
+}));
+
 vi.mock("../cluster-sizer/ClusterSizingWizard", () => ({
   ClusterSizingWizard: (): React.ReactElement => (
     <div data-testid="cluster-sizing-wizard" />
@@ -350,6 +356,9 @@ describe("Report", () => {
         ).toBeInTheDocument();
       });
       expect(
+        screen.getByRole("tab", { name: "Inventory details" }),
+      ).toBeInTheDocument();
+      expect(
         screen.getByRole("tab", { name: "Manual environment details" }),
       ).toBeInTheDocument();
       expect(
@@ -357,6 +366,7 @@ describe("Report", () => {
       ).toBeInTheDocument();
       expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
         "Migration report",
+        "Inventory details",
         "Manual environment details",
         "Migration recommendations",
       ]);

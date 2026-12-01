@@ -16,8 +16,6 @@ const PDF_CONFIG = {
 } as const;
 
 const TOC_ITEMS = [
-  "- Infrastructure summary",
-  "- vCenter cluster details",
   "- ESXi host power states",
   "- VM power states",
   "- VM migration status",
@@ -35,6 +33,11 @@ const TOC_ITEMS = [
   "- Networks (VM distribution by NIC count)",
   "- Migration warnings",
   "- Errors",
+  "- Inventory details",
+  "  - Infrastructure summary",
+  "  - vCenter cluster details",
+  "  - ESXi host hardware details",
+  "  - Storage",
 ] as const;
 
 /**
@@ -42,14 +45,15 @@ const TOC_ITEMS = [
  * skipped when missing so older layouts still paginate.
  */
 export const PDF_EXPORT_BLOCK_ORDER = [
-  "1",
-  "1a",
-  "1b",
   "2",
   "3",
   "4",
   "4a",
   "5",
+  "inv-1",
+  "inv-2",
+  "inv-3",
+  "inv-4",
 ] as const;
 
 export interface PdfBlockBounds {

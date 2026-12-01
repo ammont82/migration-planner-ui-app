@@ -123,8 +123,6 @@ describe("Dashboard", () => {
 
     expect(screen.getByTestId("vm-status")).toBeInTheDocument();
     expect(screen.getByTestId("os-distribution")).toBeInTheDocument();
-    expect(screen.getByTestId("infra-summary")).toBeInTheDocument();
-    expect(screen.getByTestId("cluster-details")).toBeInTheDocument();
     expect(screen.getByTestId("host-power-states")).toBeInTheDocument();
     expect(screen.getByTestId("vm-power-states")).toBeInTheDocument();
     expect(screen.getByTestId("cpu-memory")).toBeInTheDocument();
@@ -156,8 +154,6 @@ describe("Dashboard", () => {
     expect(screen.queryByTestId("clusters-overview")).toBeNull();
     expect(screen.getByTestId("hosts")).toBeInTheDocument();
     expect(screen.getByTestId("network")).toBeInTheDocument();
-    expect(screen.getByTestId("infra-summary")).toBeInTheDocument();
-    expect(screen.getByTestId("cluster-details")).toBeInTheDocument();
     expect(screen.getByTestId("host-power-states")).toBeInTheDocument();
     expect(screen.getByTestId("vm-power-states")).toBeInTheDocument();
     expect(screen.getByTestId("cpu-memory")).toBeInTheDocument();
