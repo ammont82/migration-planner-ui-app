@@ -1,4 +1,4 @@
-import type { Snapshot } from "@openshift-migration-advisor/planner-sdk";
+import type { AssessmentSnapshot } from "./AssessmentSnapshot";
 
 // ---------------------------------------------------------------------------
 // Shared sorting helper
@@ -9,8 +9,8 @@ import type { Snapshot } from "@openshift-migration-advisor/planner-sdk";
  * (latest first). Returns an empty array when input is empty or undefined.
  */
 export const sortSnapshotsDesc = (
-  snapshots: Snapshot[] | undefined,
-): Snapshot[] => {
+  snapshots: AssessmentSnapshot[] | undefined,
+): AssessmentSnapshot[] => {
   if (!Array.isArray(snapshots) || snapshots.length === 0) return [];
   return [...snapshots].sort((a, b) => {
     const aDate = new Date(a.createdAt || 0).getTime();
@@ -26,12 +26,10 @@ export const sortSnapshotsDesc = (
 /**
  * Checks if an assessment has useful inventory data by examining
  * the latest snapshot's inventory fields across legacy shapes.
- *
- * An assessment is considered to have useful data when:
- * - It has at least one snapshot, AND
- * - The latest snapshot contains any supported inventory shape
  */
-export const hasUsefulData = (snapshots: Snapshot[] | undefined): boolean => {
+export const hasUsefulData = (
+  snapshots: AssessmentSnapshot[] | undefined,
+): boolean => {
   const sorted = sortSnapshotsDesc(snapshots);
   if (sorted.length === 0) return false;
 
@@ -76,7 +74,7 @@ export interface SnapshotData {
 }
 
 export const parseLatestSnapshot = (
-  snapshots: Snapshot[] | undefined,
+  snapshots: AssessmentSnapshot[] | undefined,
 ): SnapshotData => {
   const sorted = sortSnapshotsDesc(snapshots);
   if (sorted.length === 0) {
@@ -90,21 +88,36 @@ export const parseLatestSnapshot = (
   }
 
   const lastSnapshot = sorted[0];
+  const data = lastSnapshot.inventory?.vcenter ?? lastSnapshot.inventory;
 
-  const hosts = lastSnapshot.inventory?.vcenter?.infra?.totalHosts ?? "-";
-  const vms = lastSnapshot.inventory?.vcenter?.vms?.total ?? "-";
+  const hosts =
+    lastSnapshot.inventory?.vcenter?.infra?.totalHosts ??
+    (data as { infra?: { totalHosts?: number } })?.infra?.totalHosts ??
+    "-";
+  const vms =
+    lastSnapshot.inventory?.vcenter?.vms?.total ??
+    (data as { vms?: { total?: number } })?.vms?.total ??
+    "-";
 
   const networks = Array.isArray(
     lastSnapshot.inventory?.vcenter?.infra?.networks,
   )
     ? lastSnapshot.inventory.vcenter?.infra?.networks.length
-    : "-";
+    : Array.isArray(
+          (data as { infra?: { networks?: unknown[] } })?.infra?.networks,
+        )
+      ? (data as { infra: { networks: unknown[] } }).infra.networks.length
+      : "-";
 
   const datastores = Array.isArray(
     lastSnapshot.inventory?.vcenter?.infra?.datastores,
   )
     ? lastSnapshot.inventory.vcenter?.infra?.datastores.length
-    : "-";
+    : Array.isArray(
+          (data as { infra?: { datastores?: unknown[] } })?.infra?.datastores,
+        )
+      ? (data as { infra: { datastores: unknown[] } }).infra.datastores.length
+      : "-";
 
   const lastUpdated = lastSnapshot.createdAt
     ? ((): string => {

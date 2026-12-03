@@ -2,12 +2,12 @@ import type { AssessmentSubsetInventory } from "@openshift-migration-advisor/pla
 import { useEffect, useMemo, useState } from "react";
 
 import type { IAssessmentsStore } from "../../../data/stores/interfaces/IAssessmentsStore";
+import { toReportInventorySource } from "../../../models/assessmentV2Adapters";
 import {
   clusterIdsFromReportInventory,
   clusterIdsFromVcenterV2,
   mergeClusterIds,
 } from "../helpers/assessmentV2Inventory";
-import type { ReportInventorySource } from "../helpers/groupInventoryFilter";
 import { resolveSubsetVcenterApiId } from "../helpers/resolveSubsetVcenterApiId";
 
 /** Cluster count embedded in subset snapshots (no v2 fetch). */
@@ -17,7 +17,9 @@ export const countEmbeddedClustersAcrossSubsets = (
   mergeClusterIds(
     ...subsets.map((subset) =>
       clusterIdsFromReportInventory(
-        subset.inventory as ReportInventorySource | undefined,
+        toReportInventorySource(
+          subset.inventory as Parameters<typeof toReportInventorySource>[0],
+        ),
       ),
     ),
   ).length;

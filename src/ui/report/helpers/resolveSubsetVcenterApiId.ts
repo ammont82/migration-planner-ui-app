@@ -19,9 +19,7 @@ export const resolveSubsetVcenterApiId = (
     return undefined;
   }
 
-  const inventory = subset.inventory as ReportInventorySource | undefined;
-  const fromInventory =
-    inventory?.vcenterId?.trim() || inventory?.vcenter?.id?.trim();
+  const fromInventory = subset.inventory.id?.trim();
 
   const vcenterId = subset.vcenterId?.trim();
   if (vcenterId) {

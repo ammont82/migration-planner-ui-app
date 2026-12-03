@@ -1,12 +1,14 @@
 import "@testing-library/jest-dom";
 
-import type { Assessment } from "@openshift-migration-advisor/planner-sdk";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createAssessmentModel } from "../../../../models/AssessmentModel";
+import {
+  createAssessmentModel,
+  type AssessmentModelInput,
+} from "../../../../models/AssessmentModel";
 import {
   selectAttribute,
   selectCheckboxOption,
@@ -77,7 +79,7 @@ vi.mock("../../../core/components/CreateAssessmentDropdown", () => ({
   ),
 }));
 
-const makeAssessment = (overrides: Partial<Assessment> = {}) =>
+const makeAssessment = (overrides: Partial<AssessmentModelInput> = {}) =>
   createAssessmentModel({
     id: "assessment-1",
     name: "Alpha Discovery",

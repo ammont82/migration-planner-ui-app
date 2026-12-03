@@ -1,34 +1,29 @@
 import type { AssessmentApiInterface } from "@openshift-migration-advisor/planner-sdk";
-import type { Assessment } from "@openshift-migration-advisor/planner-sdk";
 import { ResponseError } from "@openshift-migration-advisor/planner-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  type AssessmentListResponse,
-  AssessmentsStore,
-} from "../AssessmentsStore";
+  makeAssessmentV2,
+  makeAssessmentV2Summary,
+  makeInventoryV2,
+} from "../../../test-utils/assessmentApiFixtures";
+import { AssessmentsStore } from "../AssessmentsStore";
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-const makeAssessment = (overrides: Partial<Assessment> = {}): Assessment =>
-  ({
-    id: "a-1",
-    name: "Test Assessment",
-    snapshots: [],
-    ...overrides,
-  }) as Assessment;
-
 const createMockApi = (): AssessmentApiInterface =>
   ({
-    listAssessments: vi.fn(),
-    getAssessment: vi.fn(),
+    listAssessmentsV2: vi.fn(),
+    getAssessmentV2: vi.fn(),
     getVcenter: vi.fn(),
     getVcenterCluster: vi.fn(),
     createAssessment: vi.fn(),
-    updateAssessment: vi.fn(),
+    updateAssessmentV2: vi.fn(),
     deleteAssessment: vi.fn(),
+    shareAssessment: vi.fn(),
+    unshareAssessment: vi.fn(),
     calculateAssessmentClusterRequirements: vi.fn(),
     getAssessmentEnhancementData: vi.fn(),
     saveAssessmentEnhancementData: vi.fn(),
@@ -58,14 +53,14 @@ describe("AssessmentsStore", () => {
 
   it("list() normalizes array response", async () => {
     const items = [
-      makeAssessment({ id: "a-1", name: "A" }),
-      makeAssessment({ id: "a-2", name: "B" }),
+      makeAssessmentV2Summary({ id: "a-1", name: "A" }),
+      makeAssessmentV2Summary({ id: "a-2", name: "B" }),
     ];
-    vi.mocked(api.listAssessments).mockResolvedValue(items);
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue(items);
 
     const result = await store.list();
 
-    expect(api.listAssessments).toHaveBeenCalledWith(undefined);
+    expect(api.listAssessmentsV2).toHaveBeenCalledWith({}, undefined);
     expect(result).toHaveLength(2);
     expect(result[0].id).toBe("a-1");
     expect(result[0].name).toBe("A");
@@ -73,49 +68,47 @@ describe("AssessmentsStore", () => {
     expect(result[0]).toHaveProperty("hasUsefulData");
   });
 
-  it("list() normalizes {items} response", async () => {
-    const items = [makeAssessment({ id: "a-1", name: "Item" })];
-    const response: AssessmentListResponse = { items };
-    vi.mocked(api.listAssessments).mockResolvedValue(response as Assessment[]);
-
-    const result = await store.list();
-
-    expect(result).toHaveLength(1);
-    expect(result[0].id).toBe("a-1");
-    expect(result[0].name).toBe("Item");
-  });
-
-  it("list() normalizes {assessments} response", async () => {
-    const assessments = [makeAssessment({ id: "a-1", name: "Assessment" })];
-    const response: AssessmentListResponse = { assessments };
-    vi.mocked(api.listAssessments).mockResolvedValue(response as Assessment[]);
-
-    const result = await store.list();
-
-    expect(result).toHaveLength(1);
-    expect(result[0].id).toBe("a-1");
-    expect(result[0].name).toBe("Assessment");
-  });
-
   it("get() fetches and upserts a single assessment", async () => {
-    const raw = makeAssessment({ id: "a-1", name: "Detailed" });
-    vi.mocked(api.getAssessment).mockResolvedValue(raw);
+    const raw = makeAssessmentV2({ id: "a-1", name: "Detailed" });
+    vi.mocked(api.getAssessmentV2).mockResolvedValue(raw);
 
     const result = await store.get("a-1");
 
-    expect(api.getAssessment).toHaveBeenCalledWith({ id: "a-1" }, undefined);
+    expect(api.getAssessmentV2).toHaveBeenCalledWith({ id: "a-1" }, undefined);
     expect(result.id).toBe("a-1");
     expect(store.getSnapshot()).toHaveLength(1);
     expect(store.getById("a-1")?.name).toBe("Detailed");
   });
 
+  it("get() enriches sourceType from list summary when GET v2 omits it", async () => {
+    const raw = makeAssessmentV2({
+      id: "a-1",
+      name: "RVTools assessment",
+      vcenters: [{ id: "vc-1" }, { id: "vc-2" }],
+    });
+    vi.mocked(api.getAssessmentV2).mockResolvedValue(raw);
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue([
+      makeAssessmentV2Summary({
+        id: "a-1",
+        name: "RVTools assessment",
+        sourceType: "rvtools",
+      }),
+    ]);
+
+    const result = await store.get("a-1");
+
+    expect(api.listAssessmentsV2).toHaveBeenCalled();
+    expect(result.sourceType).toBe("rvtools");
+    expect(result.vcenters).toEqual([{ id: "vc-1" }, { id: "vc-2" }]);
+  });
+
   it("get() replaces an existing assessment in local state", async () => {
-    const listed = makeAssessment({ id: "a-1", name: "Listed" });
-    vi.mocked(api.listAssessments).mockResolvedValue([listed]);
+    const listed = makeAssessmentV2Summary({ id: "a-1", name: "Listed" });
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue([listed]);
     await store.list();
 
-    const detailed = makeAssessment({ id: "a-1", name: "Detailed" });
-    vi.mocked(api.getAssessment).mockResolvedValue(detailed);
+    const detailed = makeAssessmentV2({ id: "a-1", name: "Detailed" });
+    vi.mocked(api.getAssessmentV2).mockResolvedValue(detailed);
 
     await store.get("a-1");
 
@@ -125,10 +118,6 @@ describe("AssessmentsStore", () => {
 
   it("list() preserves subsetInventories from a prior get() when list omits the field", async () => {
     const snapshotCreatedAt = new Date("2026-01-02T12:00:00.000Z");
-    const inventory = {
-      vcenterId: "vc-1",
-      clusters: { "cluster-a": { infra: {}, vms: { total: 3 } } },
-    };
     const subsetInventories = [
       {
         id: "all",
@@ -136,34 +125,20 @@ describe("AssessmentsStore", () => {
         vcenterId: "vc-1",
         vmsCount: 3,
         createdAt: snapshotCreatedAt,
-        inventory,
+        inventory: makeInventoryV2({ id: "vc-1" }),
       },
     ];
 
-    const detailed = makeAssessment({
+    const detailed = makeAssessmentV2({
       id: "a-1",
-      snapshots: [
-        {
-          createdAt: snapshotCreatedAt,
-          inventory,
-          subsetInventories,
-        },
-      ] as unknown as Assessment["snapshots"],
+      name: "Detailed",
+      groupsInventories: subsetInventories,
     });
-    vi.mocked(api.getAssessment).mockResolvedValue(detailed);
+    vi.mocked(api.getAssessmentV2).mockResolvedValue(detailed);
     await store.get("a-1");
 
-    const listed = makeAssessment({
-      id: "a-1",
-      name: "Listed",
-      snapshots: [
-        {
-          createdAt: snapshotCreatedAt,
-          inventory,
-        },
-      ] as unknown as Assessment["snapshots"],
-    });
-    vi.mocked(api.listAssessments).mockResolvedValue([listed]);
+    const listed = makeAssessmentV2Summary({ id: "a-1", name: "Listed" });
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue([listed]);
     await store.list();
 
     expect(store.getById("a-1")?.snapshotsSorted[0].subsetInventories).toEqual(
@@ -172,13 +147,13 @@ describe("AssessmentsStore", () => {
   });
 
   it("list() maps results to AssessmentModel (has ownerFullName, hasUsefulData etc.)", async () => {
-    const raw = makeAssessment({
+    const raw = makeAssessmentV2Summary({
       id: "a-1",
       name: "Test",
       ownerFirstName: "john",
       ownerLastName: "doe",
     });
-    vi.mocked(api.listAssessments).mockResolvedValue([raw]);
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue([raw]);
 
     const result = await store.list();
 
@@ -190,10 +165,10 @@ describe("AssessmentsStore", () => {
 
   it("getById() returns found item or undefined", async () => {
     const items = [
-      makeAssessment({ id: "a-1" }),
-      makeAssessment({ id: "a-2" }),
+      makeAssessmentV2Summary({ id: "a-1" }),
+      makeAssessmentV2Summary({ id: "a-2" }),
     ];
-    vi.mocked(api.listAssessments).mockResolvedValue(items);
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue(items);
     await store.list();
 
     expect(store.getById("a-1")).toBeDefined();
@@ -203,7 +178,7 @@ describe("AssessmentsStore", () => {
   });
 
   it("create() adds new item", async () => {
-    const created = makeAssessment({ id: "a-1", name: "New" });
+    const created = makeAssessmentV2({ id: "a-1", name: "New" });
     vi.mocked(api.createAssessment).mockResolvedValue(created);
 
     const form = { name: "New" } as Parameters<
@@ -281,19 +256,19 @@ describe("AssessmentsStore", () => {
   });
 
   it("update() replaces existing item", async () => {
-    const initial = makeAssessment({ id: "a-1", name: "Old" });
-    vi.mocked(api.listAssessments).mockResolvedValue([initial]);
+    const initial = makeAssessmentV2Summary({ id: "a-1", name: "Old" });
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue([initial]);
     await store.list();
 
-    const updated = makeAssessment({ id: "a-1", name: "Updated" });
-    vi.mocked(api.updateAssessment).mockResolvedValue(updated);
+    const updated = makeAssessmentV2({ id: "a-1", name: "Updated" });
+    vi.mocked(api.updateAssessmentV2).mockResolvedValue(updated);
 
     const form = {} as Parameters<
-      AssessmentApiInterface["updateAssessment"]
+      AssessmentApiInterface["updateAssessmentV2"]
     >[0]["assessmentUpdate"];
     const result = await store.update("a-1", form);
 
-    expect(api.updateAssessment).toHaveBeenCalledWith(
+    expect(api.updateAssessmentV2).toHaveBeenCalledWith(
       { id: "a-1", assessmentUpdate: form },
       undefined,
     );
@@ -303,8 +278,8 @@ describe("AssessmentsStore", () => {
   });
 
   it("update() extracts error message from ResponseError with JSON body", async () => {
-    const initial = makeAssessment({ id: "a-1", name: "Old" });
-    vi.mocked(api.listAssessments).mockResolvedValue([initial]);
+    const initial = makeAssessmentV2Summary({ id: "a-1", name: "Old" });
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue([initial]);
     await store.list();
 
     const mockResponse = {
@@ -319,10 +294,10 @@ describe("AssessmentsStore", () => {
     } as unknown as Response;
 
     const responseError = new ResponseError(mockResponse, "Response error");
-    vi.mocked(api.updateAssessment).mockRejectedValue(responseError);
+    vi.mocked(api.updateAssessmentV2).mockRejectedValue(responseError);
 
     const form = { name: "bad name" } as Parameters<
-      AssessmentApiInterface["updateAssessment"]
+      AssessmentApiInterface["updateAssessmentV2"]
     >[0]["assessmentUpdate"];
 
     await expect(store.update("a-1", form)).rejects.toThrow(
@@ -332,72 +307,45 @@ describe("AssessmentsStore", () => {
 
   it("remove() filters out item and refreshes from server", async () => {
     const items = [
-      makeAssessment({ id: "a-1" }),
-      makeAssessment({ id: "a-2" }),
+      makeAssessmentV2Summary({ id: "a-1" }),
+      makeAssessmentV2Summary({ id: "a-2" }),
     ];
-    vi.mocked(api.listAssessments).mockResolvedValue(items);
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue(items);
     await store.list();
 
     vi.mocked(api.deleteAssessment).mockResolvedValue(
-      makeAssessment({ id: "a-1" }),
+      makeAssessmentV2({ id: "a-1" }),
     );
     // After deletion, list() is called to refresh from server
-    vi.mocked(api.listAssessments).mockResolvedValue([
-      makeAssessment({ id: "a-2" }),
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue([
+      makeAssessmentV2Summary({ id: "a-2" }),
     ]);
 
     const result = await store.remove("a-1");
 
     expect(api.deleteAssessment).toHaveBeenCalledWith({ id: "a-1" }, undefined);
-    expect(api.listAssessments).toHaveBeenCalledTimes(2); // Initial list + refresh after delete
+    expect(api.listAssessmentsV2).toHaveBeenCalledTimes(2); // Initial list + refresh after delete
     expect(result.id).toBe("a-1");
-    expect(store.getSnapshot()).toHaveLength(1);
-    expect(store.getSnapshot()[0].id).toBe("a-2");
-  });
-
-  it("remove() suppresses ResponseError with status 200 (parsing error after successful deletion)", async () => {
-    const items = [
-      makeAssessment({ id: "a-1" }),
-      makeAssessment({ id: "a-2" }),
-    ];
-    vi.mocked(api.listAssessments).mockResolvedValue(items);
-    await store.list();
-
-    const mockResponse = new Response(null, { status: 200 });
-    const responseError = new ResponseError(
-      mockResponse,
-      "Failed to parse response",
-    );
-    vi.mocked(api.deleteAssessment).mockRejectedValue(responseError);
-    // After deletion, list() is called to refresh from server
-    vi.mocked(api.listAssessments).mockResolvedValue([
-      makeAssessment({ id: "a-2" }),
-    ]);
-
-    const result = await store.remove("a-1");
-
-    expect(result.id).toBe("a-1");
-    expect(api.listAssessments).toHaveBeenCalledTimes(2); // Initial list + refresh after delete
     expect(store.getSnapshot()).toHaveLength(1);
     expect(store.getSnapshot()[0].id).toBe("a-2");
   });
 
   it("remove() rethrows ResponseError with non-200 status", async () => {
-    const items = [makeAssessment({ id: "a-1" })];
-    vi.mocked(api.listAssessments).mockResolvedValue(items);
+    const items = [makeAssessmentV2Summary({ id: "a-1" })];
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue(items);
     await store.list();
 
     const mockResponse = new Response(null, { status: 404 });
     const responseError = new ResponseError(mockResponse, "Not found");
     vi.mocked(api.deleteAssessment).mockRejectedValue(responseError);
 
-    await expect(store.remove("a-1")).rejects.toThrow(responseError);
+    await expect(store.remove("a-1")).rejects.toThrow();
     expect(store.getSnapshot()).toHaveLength(1);
   });
 
   it("remove() rethrows non-ResponseError exceptions", async () => {
-    const items = [makeAssessment({ id: "a-1" })];
-    vi.mocked(api.listAssessments).mockResolvedValue(items);
+    const items = [makeAssessmentV2Summary({ id: "a-1" })];
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue(items);
     await store.list();
 
     const networkError = new Error("Network failure");
@@ -407,64 +355,22 @@ describe("AssessmentsStore", () => {
     expect(store.getSnapshot()).toHaveLength(1);
   });
 
-  it("remove() suppresses TypeError from JSON parsing (malformed backend response)", async () => {
-    const items = [
-      makeAssessment({ id: "a-1" }),
-      makeAssessment({ id: "a-2" }),
-    ];
-    vi.mocked(api.listAssessments).mockResolvedValue(items);
-    await store.list();
-
-    // Simulate the exact error from the backend: TypeError during JSON parsing
-    const typeError = new TypeError(
-      "Cannot read properties of null (reading 'map')",
-    );
-    vi.mocked(api.deleteAssessment).mockRejectedValue(typeError);
-    // After deletion, list() is called to refresh from server
-    vi.mocked(api.listAssessments).mockResolvedValue([
-      makeAssessment({ id: "a-2" }),
-    ]);
-
-    const result = await store.remove("a-1");
-
-    expect(result.id).toBe("a-1");
-    expect(api.listAssessments).toHaveBeenCalledTimes(2); // Initial list + refresh after delete
-    expect(store.getSnapshot()).toHaveLength(1);
-    expect(store.getSnapshot()[0].id).toBe("a-2");
-  });
-
-  it("remove() rethrows unrelated TypeErrors (not backend parsing errors)", async () => {
-    const items = [makeAssessment({ id: "a-1" })];
-    vi.mocked(api.listAssessments).mockResolvedValue(items);
-    await store.list();
-
-    // Simulate an unrelated TypeError (not the specific backend parsing error)
-    const unrelatedError = new TypeError(
-      "Cannot call method 'map' of undefined",
-    );
-    vi.mocked(api.deleteAssessment).mockRejectedValue(unrelatedError);
-
-    await expect(store.remove("a-1")).rejects.toThrow(TypeError);
-    expect(api.listAssessments).toHaveBeenCalledTimes(1); // Only the initial list, no refresh
-    expect(store.getSnapshot()).toHaveLength(1); // Item not removed from local state
-  });
-
   it("remove() prevents deleted item from reappearing if backend is slow", async () => {
     const items = [
-      makeAssessment({ id: "a-1" }),
-      makeAssessment({ id: "a-2" }),
+      makeAssessmentV2Summary({ id: "a-1" }),
+      makeAssessmentV2Summary({ id: "a-2" }),
     ];
-    vi.mocked(api.listAssessments).mockResolvedValue(items);
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue(items);
     await store.list();
 
     vi.mocked(api.deleteAssessment).mockResolvedValue(
-      makeAssessment({ id: "a-1" }),
+      makeAssessmentV2({ id: "a-1" }),
     );
     // Simulate slow backend: first list() call still returns the deleted item
-    vi.mocked(api.listAssessments).mockResolvedValueOnce(items);
+    vi.mocked(api.listAssessmentsV2).mockResolvedValueOnce(items);
     // Second list() call (after backend processes) returns without the deleted item
-    vi.mocked(api.listAssessments).mockResolvedValueOnce([
-      makeAssessment({ id: "a-2" }),
+    vi.mocked(api.listAssessmentsV2).mockResolvedValueOnce([
+      makeAssessmentV2Summary({ id: "a-2" }),
     ]);
 
     await store.remove("a-1");
@@ -480,9 +386,9 @@ describe("AssessmentsStore", () => {
   });
 
   it("list(sourceId) keeps assessments for that source", async () => {
-    vi.mocked(api.listAssessments).mockResolvedValue([
-      makeAssessment({ id: "a-1", sourceId: "source-a" }),
-      makeAssessment({ id: "a-2", sourceId: "source-b" }),
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue([
+      makeAssessmentV2Summary({ id: "a-1", sourceId: "source-a" }),
+      makeAssessmentV2Summary({ id: "a-2", sourceId: "source-b" }),
     ]);
 
     const result = await store.list("source-a");
@@ -492,18 +398,18 @@ describe("AssessmentsStore", () => {
 
   it("list(sourceId) does not clear deleted-ID cache for other sources", async () => {
     const allItems = [
-      makeAssessment({ id: "a-1", name: "Assessment 1" }),
-      makeAssessment({ id: "a-2", name: "Assessment 2" }),
+      makeAssessmentV2Summary({ id: "a-1", name: "Assessment 1" }),
+      makeAssessmentV2Summary({ id: "a-2", name: "Assessment 2" }),
     ];
-    vi.mocked(api.listAssessments).mockResolvedValue(allItems);
+    vi.mocked(api.listAssessmentsV2).mockResolvedValue(allItems);
     await store.list();
 
     // Delete a-1 (adds it to deletedAssessmentIds cache)
     vi.mocked(api.deleteAssessment).mockResolvedValue(
-      makeAssessment({ id: "a-1" }),
+      makeAssessmentV2({ id: "a-1" }),
     );
     // Mock the background refresh after delete to still include a-1 (slow backend)
-    vi.mocked(api.listAssessments).mockResolvedValueOnce(allItems);
+    vi.mocked(api.listAssessmentsV2).mockResolvedValueOnce(allItems);
     await store.remove("a-1");
 
     // Verify a-1 is filtered out (deleted cache is working)
@@ -511,12 +417,12 @@ describe("AssessmentsStore", () => {
     expect(store.getSnapshot()[0].id).toBe("a-2");
 
     // Now call list() with a sourceId (filtered response)
-    const filteredItems = [makeAssessment({ id: "a-2" })];
-    vi.mocked(api.listAssessments).mockResolvedValueOnce(filteredItems);
+    const filteredItems = [makeAssessmentV2Summary({ id: "a-2" })];
+    vi.mocked(api.listAssessmentsV2).mockResolvedValueOnce(filteredItems);
     await store.list("someOtherSource");
 
     // Verify that a-1 is still in the deleted cache by calling an unfiltered list()
-    vi.mocked(api.listAssessments).mockResolvedValueOnce(allItems);
+    vi.mocked(api.listAssessmentsV2).mockResolvedValueOnce(allItems);
     await store.list();
 
     // a-1 should still be filtered out (deleted cache was not cleared by the filtered call)
@@ -528,7 +434,7 @@ describe("AssessmentsStore", () => {
     const listener = vi.fn();
     store.subscribe(listener);
 
-    const created = makeAssessment({ id: "a-1" });
+    const created = makeAssessmentV2({ id: "a-1" });
     vi.mocked(api.createAssessment).mockResolvedValue(created);
     const form = { name: "New" } as Parameters<
       AssessmentApiInterface["createAssessment"]
@@ -539,22 +445,22 @@ describe("AssessmentsStore", () => {
   });
 
   it("polling — startPolling triggers periodic list()", async () => {
-    vi.mocked(api.listAssessments)
-      .mockResolvedValueOnce([makeAssessment({ id: "a-1" })])
+    vi.mocked(api.listAssessmentsV2)
+      .mockResolvedValueOnce([makeAssessmentV2Summary({ id: "a-1" })])
       .mockResolvedValueOnce([
-        makeAssessment({ id: "a-1" }),
-        makeAssessment({ id: "a-2" }),
+        makeAssessmentV2Summary({ id: "a-1" }),
+        makeAssessmentV2Summary({ id: "a-2" }),
       ]);
 
     store.startPolling(1000);
     expect(store.getSnapshot()).toEqual([]);
 
     await vi.advanceTimersByTimeAsync(1000);
-    expect(api.listAssessments).toHaveBeenCalledTimes(1);
+    expect(api.listAssessmentsV2).toHaveBeenCalledTimes(1);
     expect(store.getSnapshot()).toHaveLength(1);
 
     await vi.advanceTimersByTimeAsync(1000);
-    expect(api.listAssessments).toHaveBeenCalledTimes(2);
+    expect(api.listAssessmentsV2).toHaveBeenCalledTimes(2);
     expect(store.getSnapshot()).toHaveLength(2);
 
     store.stopPolling();

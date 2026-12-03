@@ -1,9 +1,7 @@
-import type {
-  Inventory,
-  Snapshot,
-} from "@openshift-migration-advisor/planner-sdk";
+import type { Inventory } from "@openshift-migration-advisor/planner-sdk";
 
 import type { AssessmentModel } from "./AssessmentModel";
+import type { AssessmentSnapshot } from "./AssessmentSnapshot";
 import { sortSnapshotsDesc } from "./SnapshotParser";
 
 const timestampToMs = (value: unknown): number | undefined => {
@@ -26,10 +24,17 @@ const collectionTimeFromInventory = (
   inventory: Inventory | undefined,
 ): number | undefined => getInventoryCollectionTime(inventory)?.getTime();
 
+const collectionTimeFromInventoryV2 = (
+  assessment: AssessmentModel,
+): number | undefined => {
+  const ms = timestampToMs(assessment.v2Data?.collectionTime);
+  return ms;
+};
+
 /** Newest snapshot that includes inventory (list stubs may omit collection time). */
 const latestSnapshotWithInventory = (
-  snapshots: Snapshot[] | undefined,
-): Snapshot | undefined => sortSnapshotsDesc(snapshots)[0];
+  snapshots: AssessmentSnapshot[] | undefined,
+): AssessmentSnapshot | undefined => sortSnapshotsDesc(snapshots)[0];
 
 /**
  * When vCenter inventory was collected at the source (agent / RVTools metadata).
@@ -38,6 +43,11 @@ const latestSnapshotWithInventory = (
 export const getAssessmentDataCollectedMs = (
   assessment: AssessmentModel,
 ): number | undefined => {
+  const fromV2 = collectionTimeFromInventoryV2(assessment);
+  if (fromV2 !== undefined) {
+    return fromV2;
+  }
+
   const snapshot = latestSnapshotWithInventory(assessment.snapshots);
   const fromMain = collectionTimeFromInventory(snapshot?.inventory);
   if (fromMain !== undefined) {
@@ -51,7 +61,7 @@ export const getAssessmentDataCollectedMs = (
 
   let newestSubsetMs: number | undefined;
   for (const subset of subsets) {
-    const ms = collectionTimeFromInventory(subset.inventory);
+    const ms = timestampToMs(subset.inventory.collectionTime);
     if (ms === undefined) {
       continue;
     }

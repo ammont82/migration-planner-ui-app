@@ -1,6 +1,8 @@
 import type { AssessmentSubsetInventory } from "@openshift-migration-advisor/planner-sdk";
 import { describe, expect, it } from "vitest";
 
+import { makeInventoryV2 } from "../../../../test-utils/assessmentApiFixtures";
+
 import {
   ALL_VMS_GROUP_ID,
   buildGroupViewModel,
@@ -16,10 +18,7 @@ const createSubset = (
   vcenterId: "vcenter-1",
   vmsCount: 350,
   createdAt: new Date(),
-  inventory: {
-    vcenterId: "vcenter-1",
-    clusters: {},
-  },
+  inventory: makeInventoryV2({ id: "vcenter-1" }),
   ...overrides,
 });
 
@@ -84,11 +83,10 @@ describe("getSubsetInventoryLabel", () => {
     expect(
       getSubsetInventoryLabel({
         ...createSubset({ name: "" }),
-        inventory: {
-          vcenterId: "502d878c-af91-4a6f-93e9-61c4a1986172",
+        inventory: makeInventoryV2({
+          id: "502d878c-af91-4a6f-93e9-61c4a1986172",
           vcenterVersion: "8.0.3.0",
-          clusters: {},
-        },
+        }),
       }),
     ).toBe("vCenter 8.0.3.0");
   });
@@ -98,10 +96,9 @@ describe("getSubsetInventoryLabel", () => {
       getSubsetInventoryLabel({
         ...createSubset({ name: "  " }),
         vcenterId: "502d878c-af91-4a6f-93e9-61c4a1986172",
-        inventory: {
-          vcenterId: "502d878c-af91-4a6f-93e9-61c4a1986172",
-          clusters: {},
-        },
+        inventory: makeInventoryV2({
+          id: "502d878c-af91-4a6f-93e9-61c4a1986172",
+        }),
       }),
     ).toBe("502d878c-af91-4a6f-93e9-61c4a1986172");
   });

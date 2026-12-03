@@ -19,9 +19,17 @@ describe("getExampleSubsetInventories", () => {
   it("scopes each subset inventory to a single cluster view", () => {
     const subsets = getExampleSubsetInventories(getExampleInventory());
 
-    expect(subsets[0].inventory.clusters).toHaveProperty("domain-c34");
-    expect(subsets[0].inventory.vcenter?.vms?.total).toBe(350);
-    expect(subsets[1].inventory.vcenter?.vms?.total).toBe(180);
-    expect(subsets[2].inventory.vcenter?.vms?.total).toBe(100);
+    expect(
+      (subsets[0].inventory.data as { clusters?: Record<string, unknown> })
+        .clusters,
+    ).toHaveProperty("domain-c34");
+    const vmsTotal = (subset: (typeof subsets)[number]) =>
+      (
+        subset.inventory.data.vcenter as
+          { vms?: { total?: number } } | undefined
+      )?.vms?.total;
+    expect(vmsTotal(subsets[0])).toBe(350);
+    expect(vmsTotal(subsets[1])).toBe(180);
+    expect(vmsTotal(subsets[2])).toBe(100);
   });
 });

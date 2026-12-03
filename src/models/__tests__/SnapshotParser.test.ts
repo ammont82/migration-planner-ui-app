@@ -1,27 +1,23 @@
-import type { Snapshot as SnapshotModel } from "@openshift-migration-advisor/planner-sdk";
 import { describe, expect, it } from "vitest";
 
+import type { AssessmentSnapshot } from "../AssessmentSnapshot";
 import { hasUsefulData } from "../SnapshotParser";
 
 const buildSnapshot = (
   createdAt: string,
-  data: Partial<SnapshotModel>,
-): SnapshotModel => {
-  return {
-    createdAt,
-    ...data,
-  } as unknown as SnapshotModel;
-};
+  data: Partial<AssessmentSnapshot>,
+): AssessmentSnapshot => ({
+  createdAt,
+  ...data,
+});
 
 const buildLegacySnapshot = (
   createdAt: string,
   data: Record<string, unknown>,
-): SnapshotModel => {
-  return {
-    createdAt,
-    ...data,
-  } as unknown as SnapshotModel;
-};
+): AssessmentSnapshot => ({
+  createdAt,
+  ...data,
+});
 
 describe("hasUsefulData", () => {
   it("returns false when snapshots are empty", () => {
@@ -49,7 +45,7 @@ describe("hasUsefulData", () => {
           vcenterId: "vcenter-1",
           clusters: null,
           infra: { totalHosts: 7 },
-        } as unknown as SnapshotModel["inventory"],
+        } as unknown as AssessmentSnapshot["inventory"],
       }),
     ];
 
@@ -62,7 +58,7 @@ describe("hasUsefulData", () => {
         inventory: {
           infra: { totalHosts: 7 },
           vms: { total: 217 },
-        } as unknown as SnapshotModel["inventory"],
+        } as unknown as AssessmentSnapshot["inventory"],
       }),
     ];
 
@@ -89,7 +85,7 @@ describe("hasUsefulData", () => {
         inventory: {
           vcenterId: "vcenter-1",
           clusters: null,
-        } as unknown as SnapshotModel["inventory"],
+        } as unknown as AssessmentSnapshot["inventory"],
       }),
     ];
 

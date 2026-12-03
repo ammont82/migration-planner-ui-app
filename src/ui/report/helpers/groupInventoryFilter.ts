@@ -6,6 +6,7 @@ import type {
   VMs,
 } from "@openshift-migration-advisor/planner-sdk";
 
+import { toReportInventorySource } from "../../../models/assessmentV2Adapters";
 import type { SnapshotLike } from "../../../services/html-export/types";
 import { ALL_VMS_GROUP_ID } from "./groupViewModel";
 
@@ -43,7 +44,9 @@ export const resolveActiveInventory = (
       (entry) => entry.id === selectedGroupId,
     );
     if (subset?.inventory) {
-      return subset.inventory;
+      return toReportInventorySource(
+        subset.inventory as Parameters<typeof toReportInventorySource>[0],
+      );
     }
   }
   return fullInventory;

@@ -6,6 +6,7 @@ import type {
 } from "@openshift-migration-advisor/planner-sdk";
 import { describe, expect, it } from "vitest";
 
+import { makeInventoryV2 } from "../../../../test-utils/assessmentApiFixtures";
 import type { SnapshotLike } from "../../../../services/html-export/types";
 import {
   extractScopedInventoryData,
@@ -103,23 +104,35 @@ describe("groupInventoryFilter", () => {
     });
 
     it("returns subset inventory when a group is selected", () => {
-      const subsetInventory = {
-        vcenterId: "vc-1",
-        clusters: {
-          "Cluster-A": {
-            infra: createInfra(2),
-            vms: createVMs(3),
-          },
-        },
-        vcenter: { infra: createInfra(2), vms: createVMs(3) },
+      const clusterA = {
+        infra: createInfra(2),
+        vms: createVMs(3),
       };
+      const subsetInventoryV2 = makeInventoryV2({
+        id: "vc-1",
+        data: {
+          infra: createInfra(2),
+          vms: createVMs(3),
+          vcenter: clusterA,
+          clusters: { "Cluster-A": clusterA },
+        } as unknown as InventoryData,
+      });
       const subsets = [
-        { id: "group-1", name: "G1", inventory: subsetInventory },
+        { id: "group-1", name: "G1", inventory: subsetInventoryV2 },
       ] as never[];
 
-      expect(resolveActiveInventory("group-1", subsets, fullInventory)).toBe(
-        subsetInventory,
-      );
+      expect(resolveActiveInventory("group-1", subsets, fullInventory)).toEqual({
+        vcenterId: "vc-1",
+        vcenterVersion: undefined,
+        vcenter: {
+          id: "vc-1",
+          infra: createInfra(2),
+          vms: createVMs(3),
+        },
+        infra: createInfra(2),
+        vms: createVMs(3),
+        clusters: { "Cluster-A": clusterA },
+      });
     });
   });
 

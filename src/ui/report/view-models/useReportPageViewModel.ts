@@ -537,6 +537,7 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     assessmentSourceType: assessment?.sourceType,
     subsetInventoriesFromSnapshot:
       latestSnapshot.subsetInventories ?? undefined,
+    assessmentVcenters: assessment?.vcenters,
     resetClusterSelection,
   });
 
@@ -898,7 +899,11 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
 
     assessment,
     source,
-    isInitialLoading: fetchState.loading && !assessment,
+    isInitialLoading:
+      fetchState.loading &&
+      (!assessment ||
+        (Boolean(id) && !assessment.v2Data) ||
+        (Boolean(assessment.v2Data) && !assessment.sourceType)),
     isReportInventoryLoading: useV2ReportInventory && inventoryLoading,
 
     clusterView,

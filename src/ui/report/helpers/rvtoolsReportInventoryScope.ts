@@ -1,18 +1,40 @@
-import type { AssessmentSubsetInventory } from "@openshift-migration-advisor/planner-sdk";
+import type {
+  AssessmentSubsetInventory,
+  SubResource,
+} from "@openshift-migration-advisor/planner-sdk";
 
+import { subsetInventoriesFromVcenters } from "../../../models/assessmentV2Adapters";
 import { ALL_VMS_GROUP_ID } from "./groupViewModel";
 import { resolveSubsetVcenterApiId } from "./resolveSubsetVcenterApiId";
 
-/** Subset inventories from the latest snapshot (not cleared for RVTools UI filters). */
-export const rvtoolsSubsetInventoriesFromSnapshot = (
+/**
+ * Rows that drive the RVTools vCenter filter. Prefers snapshot `groupsInventories`
+ * (legacy/agent); otherwise builds scope rows from GET v2 `vcenters[]`.
+ */
+export const rvtoolsVcenterScopeInventories = (
   sourceType: string | undefined,
   subsetInventories: AssessmentSubsetInventory[] | null | undefined,
+  vcenters?: SubResource[],
 ): AssessmentSubsetInventory[] => {
   if (sourceType !== "rvtools") {
     return [];
   }
-  return subsetInventories ?? [];
+  const fromSnapshot = subsetInventories ?? [];
+  if (fromSnapshot.length > 0) {
+    return fromSnapshot;
+  }
+  if (!vcenters?.length) {
+    return [];
+  }
+  return subsetInventoriesFromVcenters(vcenters);
 };
+
+/** @deprecated Use {@link rvtoolsVcenterScopeInventories} */
+export const rvtoolsSubsetInventoriesFromSnapshot = (
+  sourceType: string | undefined,
+  subsetInventories: AssessmentSubsetInventory[] | null | undefined,
+): AssessmentSubsetInventory[] =>
+  rvtoolsVcenterScopeInventories(sourceType, subsetInventories);
 
 /**
  * Which subset row drives v2 vCenter inventory. A single vCenter auto-scopes;

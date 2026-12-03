@@ -29,10 +29,10 @@ This document is for the **migration-planner backend** team. It describes how th
 
 ## Assessments list vs GET (main gap)
 
-| Endpoint                       | `collection_time`       | `subsetInventories` | Snapshot `createdAt` semantics      |
-| ------------------------------ | ----------------------- | ------------------- | ----------------------------------- |
-| `GET /api/v1/assessments`      | **No** (stub inventory) | **No**              | Uses `assessment.createdAt`         |
-| `GET /api/v1/assessments/{id}` | **Yes** (when stored)   | **Yes** (RVTools)   | Uses main inventory row `createdAt` |
+| Endpoint                       | `collection_time`     | `subsetInventories` | Snapshot `createdAt` semantics      |
+| ------------------------------ | --------------------- | ------------------- | ----------------------------------- |
+| `GET /api/v2/assessments`      | **No** (summary only) | **No**              | Uses `assessment.createdAt`         |
+| `GET /api/v2/assessments/{id}` | **Yes** (when stored) | **Yes** (RVTools)   | Uses main inventory row `createdAt` |
 
 List mapper reference: `AssessmentListToApi` in migration-planner (`internal/handlers/v1alpha1/mappers/outbound.go`).
 

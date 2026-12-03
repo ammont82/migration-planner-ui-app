@@ -1,4 +1,3 @@
-import type { Assessment } from "@openshift-migration-advisor/planner-sdk";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_POLLING_DELAY } from "../../../../lib/mvvm/PollableStore";
 import {
   type AssessmentModel,
+  type AssessmentModelInput,
   createAssessmentModel,
 } from "../../../../models/AssessmentModel";
 import { useAssessmentsScreenViewModel } from "../useAssessmentsScreenViewModel";
@@ -61,13 +61,15 @@ vi.mock("@openshift-migration-advisor/ioc", () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-const makeAssessment = (overrides: Partial<Assessment> = {}): AssessmentModel =>
+const makeAssessment = (
+  overrides: Partial<AssessmentModelInput> = {},
+): AssessmentModel =>
   createAssessmentModel({
     id: "a-1",
     name: "Test",
     snapshots: [],
     ...overrides,
-  } as Assessment);
+  });
 
 const setAssessmentsData = (data: AssessmentModel[]): void => {
   assessmentsData = data;

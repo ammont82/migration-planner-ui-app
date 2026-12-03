@@ -1,11 +1,11 @@
-import type {
-  Assessment,
-  Source,
-} from "@openshift-migration-advisor/planner-sdk";
+import type { Source } from "@openshift-migration-advisor/planner-sdk";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createAssessmentModel } from "../../../../models/AssessmentModel";
+import {
+  createAssessmentModel,
+  type AssessmentModelInput,
+} from "../../../../models/AssessmentModel";
 import {
   createSourceModel,
   type SourceModel,
@@ -44,7 +44,7 @@ const makeSource = (overrides: Partial<Source> = {}): SourceModel =>
     ...overrides,
   } as Source);
 
-const makeAssessment = (overrides: Partial<Assessment> = {}) =>
+const makeAssessment = (overrides: Partial<AssessmentModelInput> = {}) =>
   createAssessmentModel({
     id: "assessment-1",
     name: "Test",
@@ -52,7 +52,7 @@ const makeAssessment = (overrides: Partial<Assessment> = {}) =>
     createdAt: new Date("2026-01-01"),
     snapshots: [],
     ...overrides,
-  } as Assessment);
+  });
 
 describe("useCreateDiscoveryAssessmentViewModel", () => {
   const onClose = vi.fn();

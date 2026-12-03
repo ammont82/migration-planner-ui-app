@@ -1,9 +1,13 @@
-import type { Assessment } from "@openshift-migration-advisor/planner-sdk";
 import { describe, expect, it } from "vitest";
 
-import { createAssessmentModel } from "../AssessmentModel";
+import {
+  createAssessmentModel,
+  type AssessmentModelInput,
+} from "../AssessmentModel";
 
-const makeAssessment = (overrides: Partial<Assessment> = {}): Assessment => ({
+const makeAssessment = (
+  overrides: Partial<AssessmentModelInput> = {},
+): AssessmentModelInput => ({
   id: "a-1",
   name: "Test Assessment",
   sourceType: "inventory",

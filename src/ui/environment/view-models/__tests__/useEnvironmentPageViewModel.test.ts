@@ -1,12 +1,10 @@
-import type {
-  Assessment,
-  Source,
-} from "@openshift-migration-advisor/planner-sdk";
+import type { Source } from "@openshift-migration-advisor/planner-sdk";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   type AssessmentModel,
+  type AssessmentModelInput,
   createAssessmentModel,
 } from "../../../../models/AssessmentModel";
 import {
@@ -78,12 +76,14 @@ const makeSource = (overrides: Partial<Source> = {}): SourceModel =>
     ...overrides,
   } as Source);
 
-const makeAssessment = (overrides: Partial<Assessment> = {}): AssessmentModel =>
+const makeAssessment = (
+  overrides: Partial<AssessmentModelInput> = {},
+): AssessmentModel =>
   createAssessmentModel({
     id: "assess-1",
     name: "test-assessment",
     ...overrides,
-  } as Assessment);
+  });
 
 const setSourcesData = (data: SourceModel[]): void => {
   sourcesData = data;

@@ -1,7 +1,7 @@
 import {
-  type Assessment,
   type AssessmentApiInterface,
   type AssessmentVCenterV2,
+  type AssessmentV2Summary,
   type CalculateAssessmentClusterRequirementsRequest,
   type CalculateMigrationComplexityRequest,
   type CalculateMigrationEstimationByComplexityRequest,
@@ -22,8 +22,15 @@ import { parseApiError } from "../../lib/common/ErrorParser";
 import { PollableStoreBase } from "../../lib/mvvm/PollableStore";
 import {
   type AssessmentModel,
-  createAssessmentModel,
+  createAssessmentModelFromSummary,
+  createAssessmentModelFromV2,
 } from "../../models/AssessmentModel";
+import {
+  type AssessmentModelMetadata,
+  mergeAssessmentMetadata,
+  metadataFromModel,
+  metadataFromSummary,
+} from "../../models/assessmentV2Adapters";
 import {
   type CalculateCostEstimationRequest,
   type CostEstimationResponse,
@@ -31,29 +38,30 @@ import {
 import { mergeListedAssessmentPreservingSubsetInventories } from "../../models/mergeListedAssessmentSubsetInventories";
 import type { IAssessmentsStore } from "./interfaces/IAssessmentsStore";
 
-export type AssessmentListResponse =
-  Assessment[] | { items?: Assessment[] } | { assessments?: Assessment[] };
-
 type AssessmentCreateForm = Parameters<
   AssessmentApiInterface["createAssessment"]
 >[0]["assessmentForm"];
 type AssessmentUpdateForm = Parameters<
-  AssessmentApiInterface["updateAssessment"]
+  AssessmentApiInterface["updateAssessmentV2"]
 >[0]["assessmentUpdate"];
 
-const normalizeListResponse = (
-  response: AssessmentListResponse,
-): Assessment[] => {
-  if (Array.isArray(response)) {
-    return response;
+const toAssessmentModel = (
+  summary: AssessmentV2Summary,
+  existing?: AssessmentModel,
+): AssessmentModel => {
+  if (!existing?.v2Data) {
+    return createAssessmentModelFromSummary(summary);
   }
-  if ("items" in response && Array.isArray(response.items)) {
-    return response.items;
-  }
-  if ("assessments" in response && Array.isArray(response.assessments)) {
-    return response.assessments;
-  }
-  return [];
+  return createAssessmentModelFromV2(
+    {
+      id: summary.id,
+      name: summary.name,
+      data: existing.v2Data,
+      vcenters: existing.vcenters ?? [],
+      groupsInventories: existing.snapshots[0]?.subsetInventories,
+    },
+    metadataFromSummary(summary),
+  );
 };
 
 export class AssessmentsStore
@@ -78,12 +86,14 @@ export class AssessmentsStore
     sourceId?: string,
     initOverrides?: RequestInit | InitOverrideFunction,
   ): Promise<AssessmentModel[]> {
-    const response = (await this.api.listAssessments(
-      initOverrides,
-    )) as AssessmentListResponse;
-    const listedAssessments = normalizeListResponse(response).map(
-      createAssessmentModel,
-    );
+    const response = await this.api.listAssessmentsV2({}, initOverrides);
+    const listedAssessments = response.map((summary) => {
+      const existing = this.assessments.find((a) => a.id === summary.id);
+      if (existing?.v2Data) {
+        return toAssessmentModel(summary, existing);
+      }
+      return createAssessmentModelFromSummary(summary);
+    });
     // The current assessment API lists every assessment. Keep source filtering
     // in the store so callers can still request one source.
     const rawAssessments = sourceId
@@ -135,17 +145,51 @@ export class AssessmentsStore
     return this.assessments.find((assessment) => assessment.id === id);
   }
 
+  /**
+   * GET v2 omits list-only fields (e.g. `sourceType`). After create, the
+   * assessment may not be in the store yet; resolve metadata from list summary.
+   */
+  private async resolveMetadataForGet(
+    id: string,
+    existing: AssessmentModel | undefined,
+    initOverrides?: RequestInit | InitOverrideFunction,
+  ): Promise<AssessmentModelMetadata | undefined> {
+    const fromExisting = existing ? metadataFromModel(existing) : undefined;
+    if (fromExisting?.sourceType) {
+      return fromExisting;
+    }
+    try {
+      const summaries = await this.api.listAssessmentsV2({}, initOverrides);
+      const summary = summaries.find((entry) => entry.id === id);
+      if (summary) {
+        return mergeAssessmentMetadata(
+          fromExisting,
+          metadataFromSummary(summary),
+        );
+      }
+    } catch {
+      // Report can still render with partial metadata if list fails.
+    }
+    return fromExisting;
+  }
+
   async get(
     id: string,
     initOverrides?: RequestInit | InitOverrideFunction,
   ): Promise<AssessmentModel> {
     let raw;
     try {
-      raw = await this.api.getAssessment({ id }, initOverrides);
+      raw = await this.api.getAssessmentV2({ id }, initOverrides);
     } catch (err) {
       throw await parseApiError(err, "Failed to fetch assessment");
     }
-    const model = createAssessmentModel(raw);
+    const existing = this.getById(id);
+    const metadata = await this.resolveMetadataForGet(
+      id,
+      existing,
+      initOverrides,
+    );
+    const model = createAssessmentModelFromV2(raw, metadata);
     const existingIndex = this.assessments.findIndex(
       (assessment) => assessment.id === model.id,
     );
@@ -198,7 +242,11 @@ export class AssessmentsStore
     } catch (err) {
       throw await parseApiError(err, "Failed to create assessment");
     }
-    const model = createAssessmentModel(created);
+    const model = createAssessmentModelFromV2(created, {
+      name: assessmentForm.name,
+      sourceType: assessmentForm.sourceType,
+      sourceId: assessmentForm.sourceId,
+    });
     this.assessments = [...this.assessments, model];
     this.notify();
     return model;
@@ -211,14 +259,17 @@ export class AssessmentsStore
   ): Promise<AssessmentModel> {
     let updated;
     try {
-      updated = await this.api.updateAssessment(
+      updated = await this.api.updateAssessmentV2(
         { id, assessmentUpdate },
         initOverrides,
       );
     } catch (err) {
       throw await parseApiError(err, "Failed to update assessment");
     }
-    const model = createAssessmentModel(updated);
+    const model = createAssessmentModelFromV2(updated, {
+      ...this.getById(id),
+      name: assessmentUpdate.name ?? this.getById(id)?.name,
+    });
     this.assessments = this.assessments.map((assessment) =>
       assessment.id === model.id ? model : assessment,
     );
@@ -236,34 +287,9 @@ export class AssessmentsStore
     }
 
     try {
-      // Call the API - the backend's delete endpoint returns a malformed response
-      // with null snapshots that breaks the SDK's JSON parser. We catch and ignore
-      // this parsing error since the deletion itself succeeds (status 200).
       await this.api.deleteAssessment({ id }, initOverrides);
     } catch (error) {
-      // The backend returns a malformed response that causes parsing errors.
-      // We need to detect if the HTTP call succeeded even though parsing failed.
-
-      // Check for ResponseError with 200 status
-      const hasSuccessStatus =
-        (error as { response?: { status?: number } })?.response?.status === 200;
-      const isResponseErrorSuccess =
-        error instanceof ResponseError && hasSuccessStatus;
-
-      // Check for TypeError from JSON parsing (e.g., "Cannot read properties of null (reading 'map')")
-      const isTypeErrorFromParsing =
-        error instanceof TypeError &&
-        error.message.includes(
-          "Cannot read properties of null (reading 'map')",
-        );
-
-      // If it's a parsing error, we assume the delete succeeded since these only
-      // happen after a successful HTTP response
-      if (isResponseErrorSuccess || isTypeErrorFromParsing) {
-        // Deletion succeeded despite parsing error, continue execution
-      } else {
-        throw error;
-      }
+      throw await parseApiError(error, "Failed to delete assessment");
     }
 
     // Track this ID as deleted to prevent it from reappearing if backend is slow
@@ -295,13 +321,13 @@ export class AssessmentsStore
       throw await parseApiError(err, "Failed to share assessment");
     }
     // Fetch the updated assessment to get the sharedBy information
-    const updated = await this.api.getAssessment({ id }, initOverrides);
-    const model = createAssessmentModel(updated);
-    this.assessments = this.assessments.map((assessment) =>
-      assessment.id === model.id ? model : assessment,
-    );
-    this.notify();
-    return model;
+    return this.list(undefined, initOverrides).then((listed) => {
+      const model = listed.find((entry) => entry.id === id);
+      if (!model) {
+        throw new Error(`Assessment ${id} not found after share`);
+      }
+      return model;
+    });
   }
 
   async unshare(
@@ -314,13 +340,13 @@ export class AssessmentsStore
       throw await parseApiError(err, "Failed to unshare assessment");
     }
     // Fetch the updated assessment to clear the sharing information
-    const updated = await this.api.getAssessment({ id }, initOverrides);
-    const model = createAssessmentModel(updated);
-    this.assessments = this.assessments.map((assessment) =>
-      assessment.id === model.id ? model : assessment,
-    );
-    this.notify();
-    return model;
+    return this.list(undefined, initOverrides).then((listed) => {
+      const model = listed.find((entry) => entry.id === id);
+      if (!model) {
+        throw new Error(`Assessment ${id} not found after unshare`);
+      }
+      return model;
+    });
   }
 
   async getEnhancementData(

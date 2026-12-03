@@ -1,7 +1,10 @@
-import type { Assessment } from "@openshift-migration-advisor/planner-sdk";
 import { describe, expect, it } from "vitest";
 
-import { createAssessmentModel } from "../AssessmentModel";
+import { makeInventoryV2 } from "../../test-utils/assessmentApiFixtures";
+import {
+  createAssessmentModel,
+  type AssessmentModelInput,
+} from "../AssessmentModel";
 import {
   getAssessmentDataCollectedMs,
   getAssessmentImportedMs,
@@ -10,7 +13,9 @@ import {
 const collected = new Date("2026-06-18T08:20:00.000Z");
 const imported = new Date("2026-06-20T10:00:00.000Z");
 
-const baseAssessment = (overrides: Partial<Assessment> = {}): Assessment => ({
+const baseAssessment = (
+  overrides: Partial<AssessmentModelInput> = {},
+): AssessmentModelInput => ({
   id: "11111111-1111-4111-8111-111111111111",
   name: "Test assessment",
   sourceType: "rvtools",
@@ -51,11 +56,10 @@ describe("assessmentTimestamps", () => {
                 vcenterId: "vc-1",
                 vmsCount: 1,
                 createdAt: imported,
-                inventory: {
-                  vcenterId: "vc-1",
-                  clusters: {},
+                inventory: makeInventoryV2({
+                  id: "vc-1",
                   collectionTime: collected,
-                },
+                }),
               },
             ],
           },

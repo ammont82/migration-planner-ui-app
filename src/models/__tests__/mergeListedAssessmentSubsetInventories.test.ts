@@ -1,6 +1,8 @@
-import type { Assessment } from "@openshift-migration-advisor/planner-sdk";
 import { describe, expect, it } from "vitest";
 
+import type { Inventory } from "@openshift-migration-advisor/planner-sdk";
+
+import { makeInventoryV2 } from "../../test-utils/assessmentApiFixtures";
 import { createAssessmentModel } from "../AssessmentModel";
 import { mergeListedAssessmentPreservingSubsetInventories } from "../mergeListedAssessmentSubsetInventories";
 
@@ -9,7 +11,8 @@ describe("mergeListedAssessmentPreservingSubsetInventories", () => {
   const inventory = {
     vcenterId: "vc-1",
     clusters: { "cluster-a": { infra: {}, vms: { total: 1 } } },
-  };
+  } as unknown as Inventory;
+  const subsetInventoryV2 = makeInventoryV2({ id: "vc-1" });
   const subsetInventories = [
     {
       id: "group-1",
@@ -17,7 +20,7 @@ describe("mergeListedAssessmentPreservingSubsetInventories", () => {
       vcenterId: "vc-1",
       vmsCount: 1,
       createdAt,
-      inventory,
+      inventory: subsetInventoryV2,
     },
   ];
 
@@ -31,14 +34,14 @@ describe("mergeListedAssessmentPreservingSubsetInventories", () => {
   it("returns incoming when list already includes subsetInventories", () => {
     const model = createAssessmentModel({
       ...assessmentBase,
-      snapshots: [{ createdAt, inventory, subsetInventories: null }],
-    } as unknown as Assessment);
+      snapshots: [{ createdAt, inventory, subsetInventories: undefined }],
+    });
 
     const merged = mergeListedAssessmentPreservingSubsetInventories(
       model,
       model,
     );
-    expect(merged.snapshotsSorted[0].subsetInventories).toBeNull();
+    expect(merged.snapshotsSorted[0].subsetInventories).toBeUndefined();
   });
 
   it("copies subsetInventories when list snapshot createdAt differs from GET", () => {
@@ -51,10 +54,10 @@ describe("mergeListedAssessmentPreservingSubsetInventories", () => {
         vcenterId: "vc-1",
         vmsCount: 10,
         createdAt: importedAt,
-        inventory: {
-          ...inventory,
+        inventory: makeInventoryV2({
+          id: "vc-1",
           collectionTime: collectedAt,
-        },
+        }),
       },
     ];
     const existing = createAssessmentModel({
@@ -66,11 +69,11 @@ describe("mergeListedAssessmentPreservingSubsetInventories", () => {
           subsetInventories: subsetInventoriesWithCollection,
         },
       ],
-    } as unknown as Assessment);
+    });
     const incoming = createAssessmentModel({
       ...assessmentBase,
       snapshots: [{ createdAt: importedAt, inventory }],
-    } as unknown as Assessment);
+    });
 
     const merged = mergeListedAssessmentPreservingSubsetInventories(
       incoming,
@@ -86,12 +89,12 @@ describe("mergeListedAssessmentPreservingSubsetInventories", () => {
     const existing = createAssessmentModel({
       ...assessmentBase,
       snapshots: [{ createdAt, inventory, subsetInventories }],
-    } as unknown as Assessment);
+    });
     const incoming = createAssessmentModel({
       ...assessmentBase,
       name: "A listed",
       snapshots: [{ createdAt, inventory }],
-    } as unknown as Assessment);
+    });
 
     const merged = mergeListedAssessmentPreservingSubsetInventories(
       incoming,
@@ -115,10 +118,10 @@ describe("mergeListedAssessmentPreservingSubsetInventories", () => {
         vcenterId: "vc-1",
         vmsCount: 10,
         createdAt: detailSnapshotAt,
-        inventory: {
-          ...inventory,
+        inventory: makeInventoryV2({
+          id: "vc-1",
           collectionTime: collectedAt,
-        },
+        }),
       },
     ];
     const existing = createAssessmentModel({
@@ -131,13 +134,13 @@ describe("mergeListedAssessmentPreservingSubsetInventories", () => {
           subsetInventories: subsetInventoriesWithCollection,
         },
       ],
-    } as unknown as Assessment);
+    });
     const incoming = createAssessmentModel({
       ...assessmentBase,
       createdAt: listCreatedAt,
       name: "Listed name",
       snapshots: [{ createdAt: listCreatedAt, inventory }],
-    } as unknown as Assessment);
+    });
 
     const merged = mergeListedAssessmentPreservingSubsetInventories(
       incoming,

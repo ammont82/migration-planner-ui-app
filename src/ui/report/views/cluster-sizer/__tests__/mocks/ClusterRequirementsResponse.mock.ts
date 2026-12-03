@@ -1,7 +1,7 @@
 /**
  * Mock data for ClusterRequirementsResponse payload
  *
- * API Endpoint: POST /api/v1/assessments/{id}/cluster-requirements
+ * API Endpoint: POST /api/v2/assessments/{id}/cluster-requirements
  * @see PR #819 - ECOPROJECT-3719 | feat: add post endpoint for sizing calculations
  */
 import type {
