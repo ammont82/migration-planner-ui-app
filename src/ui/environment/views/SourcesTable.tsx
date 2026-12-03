@@ -4,12 +4,16 @@ import ColumnManagementModal, {
   type ColumnManagementModalColumn,
 } from "@patternfly/react-component-groups/dist/dynamic/ColumnManagementModal";
 import {
+  Alert,
+  AlertActionCloseButton,
   Button,
   Dropdown,
   DropdownItem,
   DropdownList,
   MenuToggle,
   type MenuToggleElement,
+  Stack,
+  StackItem,
   Toolbar,
   ToolbarContent,
   ToolbarItem,
@@ -52,6 +56,12 @@ import {
   sourceMatchesDiscoveryVmStatusFilter,
 } from "../helpers/discoveryVmStatus";
 import { normalizeDiscoveryApplianceVisibleColumns } from "../helpers/normalizeDiscoveryApplianceColumns";
+import {
+  type AgentVersionStatusInput,
+  getAgentVersionDisplayLabel,
+  shouldOfferAgentImageDownload,
+} from "../helpers/versionStatusLogic";
+import { useAgentImageDownload } from "../hooks/useAgentImageDownload";
 import { useEnvironmentPage } from "../view-models/EnvironmentPageContext";
 import { AgentStatusView } from "./AgentStatusView";
 import {
@@ -67,7 +77,7 @@ import {
 import { DiscoveryAppliancesEmptyState } from "./DiscoveryAppliancesEmptyState";
 import { DiscoveryAppliancesErrorLoadingState } from "./DiscoveryAppliancesErrorLoadingState";
 import { UploadInventoryAction } from "./UploadInventoryAction";
-import { getAgentVersionDisplayLabel, VersionStatus } from "./VersionStatus";
+import { VersionStatus } from "./VersionStatus";
 
 const VISIBLE_COLUMNS_STORAGE_KEY =
   "migration-advisor:discovery-appliances-visible-columns";
@@ -87,21 +97,23 @@ const getNetworksCount = (source: SourceModel): number =>
 const getDatastoresCount = (source: SourceModel): number =>
   source.inventory?.vcenter?.infra.datastores?.length ?? 0;
 
+const getVersionStatusInput = (
+  source: SourceModel,
+): AgentVersionStatusInput => ({
+  displayStatus: source.displayStatus,
+  isUploadedManually: isSourceUploadedManually(source),
+  isConnected: source.isConnected,
+  agentVersion: source.agentVersion,
+  agentVersionWarning: source.agentVersionWarning,
+  applianceUpdateSupported: source.applianceUpdateSupported,
+});
+
 const getSourceAgentVersionLabel = (source: SourceModel): string =>
-  getAgentVersionDisplayLabel({
-    displayStatus: source.displayStatus,
-    isUploadedManually: isSourceUploadedManually(source),
-    agentVersion: source.agentVersion,
-    agentVersionWarning: source.agentVersionWarning,
-  });
+  getAgentVersionDisplayLabel(getVersionStatusInput(source));
 
 const tableContainerStyle = css`
   max-width: 100%;
   overflow: auto;
-`;
-
-const backButtonWrapper = css`
-  margin-bottom: 16px;
 `;
 
 const tableHeaderNormal = css`
@@ -130,6 +142,14 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
   onDownloadOva,
 }) => {
   const vm = useEnvironmentPage();
+  const {
+    downloadAgentImage,
+    isDownloading: isDownloadingAgentImage,
+    downloadingSourceId,
+    downloadError: agentImageDownloadError,
+    downloadErrorSourceId,
+    clearDownloadError,
+  } = useAgentImageDownload();
   const navigate = useNavigate();
   const [openDropdowns, setOpenDropdowns] = useState<Record<string, boolean>>(
     {},
@@ -454,10 +474,14 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
 
   const showNoResultFound = hasSources && filteredSources.length === 0;
 
+  const handleDownloadAgentImage = (source: SourceModel): void => {
+    void downloadAgentImage(source.id, source.name);
+  };
+
   return (
-    <div>
-      {vm.assessmentFromAgentState && (
-        <div className={backButtonWrapper}>
+    <Stack hasGutter>
+      {vm.assessmentFromAgentState ? (
+        <StackItem>
           <Button
             variant="link"
             icon={<RhUiArrowLeftIcon />}
@@ -468,386 +492,464 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
           >
             Back to Assessments
           </Button>
-        </div>
-      )}
+        </StackItem>
+      ) : null}
 
-      <Toolbar
-        clearAllFilters={clearAllFilters}
-        className={attributeValueFilterToolbarStyle}
-      >
-        <ToolbarContent>
-          <AttributeValueFilter
-            attributes={filterAttributes}
-            defaultActiveAttributeId="name"
+      {agentImageDownloadError ? (
+        <StackItem>
+          <Alert
+            variant="danger"
+            title={agentImageDownloadError}
+            isInline
+            actionClose={
+              <AlertActionCloseButton onClose={clearDownloadError} />
+            }
           />
-          {hasSources ? (
-            <ToolbarItem>
-              <Button
-                variant="control"
-                icon={<RhUiColumnsIcon />}
-                onClick={() => setIsColumnModalOpen(true)}
-                aria-label="Manage columns"
-              />
-            </ToolbarItem>
-          ) : null}
-          {hasSources && onAddEnvironment ? (
-            <ToolbarItem>
-              <Button variant="primary" onClick={onAddEnvironment}>
-                Generate OVA file
-              </Button>
-            </ToolbarItem>
-          ) : null}
+        </StackItem>
+      ) : null}
 
-          {hasSources && onCreateAssessment ? (
-            <ToolbarItem>
-              <Button
-                variant="secondary"
-                onClick={() => onCreateAssessment?.()}
-              >
-                Create assessment
-              </Button>
-            </ToolbarItem>
-          ) : null}
-
-          {/* todo add Pagination */}
-        </ToolbarContent>
-      </Toolbar>
-
-      <div className={tableContainerStyle}>
-        <Table
-          aria-label="Sources table"
-          variant="compact"
-          borders={false}
-          isStickyHeader
-          gridBreakPoint="grid-md"
+      <StackItem>
+        <Toolbar
+          clearAllFilters={clearAllFilters}
+          className={attributeValueFilterToolbarStyle}
         >
-          <Thead>
-            <Tr>
-              {isColumnVisible("Name") && (
-                <Th
-                  className={tableHeaderNormal}
-                  sort={getSortParams("Name")}
-                  modifier="nowrap"
+          <ToolbarContent>
+            <AttributeValueFilter
+              attributes={filterAttributes}
+              defaultActiveAttributeId="name"
+            />
+            {hasSources ? (
+              <ToolbarItem>
+                <Button
+                  variant="control"
+                  icon={<RhUiColumnsIcon />}
+                  onClick={() => setIsColumnModalOpen(true)}
+                  aria-label="Manage columns"
+                />
+              </ToolbarItem>
+            ) : null}
+            {hasSources && onAddEnvironment ? (
+              <ToolbarItem>
+                <Button variant="primary" onClick={onAddEnvironment}>
+                  Generate OVA file
+                </Button>
+              </ToolbarItem>
+            ) : null}
+
+            {hasSources && onCreateAssessment ? (
+              <ToolbarItem>
+                <Button
+                  variant="secondary"
+                  onClick={() => onCreateAssessment?.()}
                 >
-                  {Columns.Name}
-                </Th>
-              )}
-              {isColumnVisible("Status") && (
-                <Th
-                  className={tableHeaderNormal}
-                  sort={getSortParams("Status")}
-                  modifier="nowrap"
-                >
-                  {Columns.Status}
-                </Th>
-              )}
-              {isColumnVisible("VersionStatus") && (
-                <Th
-                  className={tableHeaderNormal}
-                  sort={getSortParams("VersionStatus")}
-                  modifier="nowrap"
-                >
-                  {Columns.VersionStatus}
-                </Th>
-              )}
-              {isColumnVisible("Hosts") && (
-                <Th
-                  className={tableHeaderNormal}
-                  sort={getSortParams("Hosts")}
-                  modifier="nowrap"
-                >
-                  {Columns.Hosts}
-                </Th>
-              )}
-              {isColumnVisible("VMs") && (
-                <Th
-                  className={tableHeaderNormal}
-                  sort={getSortParams("VMs")}
-                  modifier="nowrap"
-                >
-                  {Columns.VMs}
-                </Th>
-              )}
-              {isColumnVisible("Networks") && (
-                <Th
-                  className={tableHeaderNormal}
-                  sort={getSortParams("Networks")}
-                  modifier="nowrap"
-                >
-                  {Columns.Networks}
-                </Th>
-              )}
-              {isColumnVisible("Datastores") && (
-                <Th
-                  className={tableHeaderNormal}
-                  sort={getSortParams("Datastores")}
-                  modifier="nowrap"
-                >
-                  {Columns.Datastores}
-                </Th>
-              )}
-              {isColumnVisible("DataCollectedOn") && (
-                <Th
-                  className={tableHeaderNormal}
-                  sort={getSortParams("DataCollectedOn")}
-                  modifier="nowrap"
-                >
-                  <TimestampColumnTitle
-                    label={Columns.DataCollectedOn}
-                    helpText={TIMESTAMP_COLUMN_HELP.dataCollected}
-                  />
-                </Th>
-              )}
-              {isColumnVisible("ImportedToConsole") && (
-                <Th
-                  className={tableHeaderNormal}
-                  sort={getSortParams("ImportedToConsole")}
-                  modifier="nowrap"
-                >
-                  <TimestampColumnTitle
-                    label={Columns.ImportedToConsole}
-                    helpText={TIMESTAMP_COLUMN_HELP.importedDiscoveryAppliance}
-                  />
-                </Th>
-              )}
-              <Th className={tableHeaderNormal} modifier="nowrap">
-                {Columns.Assessments}
-              </Th>
-              {isColumnVisible("Actions") && (
-                <Th modifier="fitContent" screenReaderText="Actions">
-                  {Columns.Actions}
-                </Th>
-              )}
-            </Tr>
-          </Thead>
-          {showNoResultFound && (
-            <Tbody>
+                  Create assessment
+                </Button>
+              </ToolbarItem>
+            ) : null}
+
+            {/* todo add Pagination */}
+          </ToolbarContent>
+        </Toolbar>
+      </StackItem>
+
+      <StackItem>
+        <div className={tableContainerStyle}>
+          <Table
+            aria-label="Sources table"
+            variant="compact"
+            borders={false}
+            isStickyHeader
+            gridBreakPoint="grid-md"
+          >
+            <Thead>
               <Tr>
-                <Td colSpan={tableColumnCount}>
-                  <EmptySearchResults title="No matching environment found" />
-                </Td>
+                {isColumnVisible("Name") && (
+                  <Th
+                    className={tableHeaderNormal}
+                    sort={getSortParams("Name")}
+                    modifier="nowrap"
+                  >
+                    {Columns.Name}
+                  </Th>
+                )}
+                {isColumnVisible("Status") && (
+                  <Th
+                    className={tableHeaderNormal}
+                    sort={getSortParams("Status")}
+                    modifier="nowrap"
+                  >
+                    {Columns.Status}
+                  </Th>
+                )}
+                {isColumnVisible("VersionStatus") && (
+                  <Th
+                    className={tableHeaderNormal}
+                    sort={getSortParams("VersionStatus")}
+                    modifier="nowrap"
+                  >
+                    {Columns.VersionStatus}
+                  </Th>
+                )}
+                {isColumnVisible("Hosts") && (
+                  <Th
+                    className={tableHeaderNormal}
+                    sort={getSortParams("Hosts")}
+                    modifier="nowrap"
+                  >
+                    {Columns.Hosts}
+                  </Th>
+                )}
+                {isColumnVisible("VMs") && (
+                  <Th
+                    className={tableHeaderNormal}
+                    sort={getSortParams("VMs")}
+                    modifier="nowrap"
+                  >
+                    {Columns.VMs}
+                  </Th>
+                )}
+                {isColumnVisible("Networks") && (
+                  <Th
+                    className={tableHeaderNormal}
+                    sort={getSortParams("Networks")}
+                    modifier="nowrap"
+                  >
+                    {Columns.Networks}
+                  </Th>
+                )}
+                {isColumnVisible("Datastores") && (
+                  <Th
+                    className={tableHeaderNormal}
+                    sort={getSortParams("Datastores")}
+                    modifier="nowrap"
+                  >
+                    {Columns.Datastores}
+                  </Th>
+                )}
+                {isColumnVisible("DataCollectedOn") && (
+                  <Th
+                    className={tableHeaderNormal}
+                    sort={getSortParams("DataCollectedOn")}
+                    modifier="nowrap"
+                  >
+                    <TimestampColumnTitle
+                      label={Columns.DataCollectedOn}
+                      helpText={TIMESTAMP_COLUMN_HELP.dataCollected}
+                    />
+                  </Th>
+                )}
+                {isColumnVisible("ImportedToConsole") && (
+                  <Th
+                    className={tableHeaderNormal}
+                    sort={getSortParams("ImportedToConsole")}
+                    modifier="nowrap"
+                  >
+                    <TimestampColumnTitle
+                      label={Columns.ImportedToConsole}
+                      helpText={
+                        TIMESTAMP_COLUMN_HELP.importedDiscoveryAppliance
+                      }
+                    />
+                  </Th>
+                )}
+                <Th className={tableHeaderNormal} modifier="nowrap">
+                  {Columns.Assessments}
+                </Th>
+                {isColumnVisible("Actions") && (
+                  <Th modifier="fitContent" screenReaderText="Actions">
+                    {Columns.Actions}
+                  </Th>
+                )}
               </Tr>
-            </Tbody>
-          )}
-          {filteredSources.map((source) => {
-            const agent = source.agent;
-            const isUploadAllowed = !source.agent || source.onPremises;
-            const assessmentCount = vm.getAssessmentsForSource(
-              source.id,
-            ).length;
-            return (
-              <Tbody key={source.id}>
+            </Thead>
+            {showNoResultFound && (
+              <Tbody>
                 <Tr>
-                  {isColumnVisible("Name") && (
-                    <Td dataLabel={Columns.Name} className={tableCellTop}>
-                      {source.name}
-                    </Td>
-                  )}
-                  {isColumnVisible("Status") && (
-                    <Td dataLabel={Columns.Status} className={tableCellTop}>
-                      <AgentStatusView
-                        status={source.displayStatus}
-                        statusInfo={
-                          source.isReady
-                            ? undefined
-                            : agent
-                              ? agent.statusInfo
-                              : "Not connected"
-                        }
-                        credentialUrl={agent ? agent.credentialUrl : ""}
-                        uploadedManually={isInventoryUploadedManually(source)}
-                        updatedAt={source?.updatedAt}
-                      />
-                    </Td>
-                  )}
-                  {isColumnVisible("VersionStatus") && (
-                    <Td
-                      dataLabel={Columns.VersionStatus}
-                      className={tableCellTop}
-                    >
-                      <VersionStatus
-                        displayStatus={source.displayStatus}
-                        isUploadedManually={isSourceUploadedManually(source)}
-                        agentVersion={source.agentVersion}
-                        agentVersionWarning={source.agentVersionWarning}
-                      />
-                    </Td>
-                  )}
-                  {isColumnVisible("Hosts") && (
-                    <Td dataLabel={Columns.Hosts} className={tableCellTop}>
-                      {source?.inventory?.vcenter?.infra.totalHosts ??
-                        VALUE_NOT_AVAILABLE}
-                    </Td>
-                  )}
-                  {isColumnVisible("VMs") && (
-                    <Td dataLabel={Columns.VMs} className={tableCellTop}>
-                      {source?.inventory?.vcenter?.vms.total ??
-                        VALUE_NOT_AVAILABLE}
-                    </Td>
-                  )}
-                  {isColumnVisible("Networks") && (
-                    <Td dataLabel={Columns.Networks} className={tableCellTop}>
-                      {source?.inventory?.vcenter?.infra.networks?.length ??
-                        VALUE_NOT_AVAILABLE}
-                    </Td>
-                  )}
-                  {isColumnVisible("Datastores") && (
-                    <Td dataLabel={Columns.Datastores} className={tableCellTop}>
-                      {source?.inventory?.vcenter?.infra.datastores?.length ??
-                        VALUE_NOT_AVAILABLE}
-                    </Td>
-                  )}
-                  {isColumnVisible("DataCollectedOn") && (
-                    <Td
-                      dataLabel={Columns.DataCollectedOn}
-                      className={tableCellTop}
-                      modifier="nowrap"
-                    >
-                      <TimestampTableCell
-                        columnLabel={Columns.DataCollectedOn}
-                        ms={getSourceDataCollectedMs(source)}
-                        helpText={TIMESTAMP_COLUMN_HELP.dataCollected}
-                      />
-                    </Td>
-                  )}
-                  {isColumnVisible("ImportedToConsole") && (
-                    <Td
-                      dataLabel={Columns.ImportedToConsole}
-                      className={tableCellTop}
-                      modifier="nowrap"
-                    >
-                      <TimestampTableCell
-                        columnLabel={Columns.ImportedToConsole}
-                        ms={getSourceImportedMs(source)}
-                        helpText={
-                          TIMESTAMP_COLUMN_HELP.importedDiscoveryAppliance
-                        }
-                      />
-                    </Td>
-                  )}
-                  <Td dataLabel={Columns.Assessments} className={tableCellTop}>
-                    <Button
-                      variant="link"
-                      isInline
-                      aria-label={`Show assessments for ${source.name}`}
-                      onClick={() => {
-                        const search = new URLSearchParams({
-                          sourceId: source.id,
-                        });
-                        void navigate({
-                          pathname: routes.assessments,
-                          search: `?${search.toString()}`,
-                        });
-                      }}
-                    >
-                      {assessmentCount}
-                    </Button>
+                  <Td colSpan={tableColumnCount}>
+                    <EmptySearchResults title="No matching environment found" />
                   </Td>
-                  {isColumnVisible("Actions") && (
-                    <Td dataLabel={Columns.Actions} modifier="fitContent">
-                      {uploadOnly ? (
-                        <>
-                          {isUploadAllowed && source.name !== "Example" && (
-                            <UploadInventoryAction sourceId={source.id} />
-                          )}
-                        </>
-                      ) : (
-                        <Dropdown
-                          isOpen={openDropdowns[source.id] || false}
-                          popperProps={{
-                            appendTo: () => document.body,
-                            position: "end",
-                          }}
-                          onOpenChange={(isOpen) =>
-                            setOpenDropdowns((prev) => ({
-                              ...prev,
-                              [source.id]: isOpen,
-                            }))
+                </Tr>
+              </Tbody>
+            )}
+            {filteredSources.map((source) => {
+              const agent = source.agent;
+              const isUploadAllowed = !source.agent || source.onPremises;
+              const assessmentCount = vm.getAssessmentsForSource(
+                source.id,
+              ).length;
+              const versionStatusInput = getVersionStatusInput(source);
+              const {
+                displayStatus,
+                isUploadedManually,
+                isConnected,
+                agentVersion,
+                agentVersionWarning,
+                applianceUpdateSupported,
+              } = versionStatusInput;
+              const offerAgentImageDownload =
+                shouldOfferAgentImageDownload(versionStatusInput);
+              const isAgentImageDownloadingForSource =
+                isDownloadingAgentImage && downloadingSourceId === source.id;
+              const showAgentImageDownloadError =
+                agentImageDownloadError != null &&
+                downloadErrorSourceId === source.id;
+              return (
+                <Tbody key={source.id}>
+                  <Tr>
+                    {isColumnVisible("Name") && (
+                      <Td dataLabel={Columns.Name} className={tableCellTop}>
+                        {source.name}
+                      </Td>
+                    )}
+                    {isColumnVisible("Status") && (
+                      <Td dataLabel={Columns.Status} className={tableCellTop}>
+                        <AgentStatusView
+                          status={source.displayStatus}
+                          statusInfo={
+                            source.isReady
+                              ? undefined
+                              : agent
+                                ? agent.statusInfo
+                                : "Not connected"
                           }
-                          toggle={(toggleRef: React.Ref<MenuToggleElement>) => (
-                            <MenuToggle
-                              ref={toggleRef}
-                              aria-label="Actions"
-                              variant="plain"
-                              onClick={() =>
-                                setOpenDropdowns((prev) => ({
-                                  ...prev,
-                                  [source.id]: !prev[source.id],
-                                }))
-                              }
-                              icon={<RhUiEllipsisVerticalIcon />}
-                              style={{ padding: 0, width: "fit-content" }}
-                            />
-                          )}
-                        >
-                          <DropdownList>
-                            {onCreateAssessment ? (
+                          credentialUrl={agent ? agent.credentialUrl : ""}
+                          uploadedManually={isInventoryUploadedManually(source)}
+                          updatedAt={source?.updatedAt}
+                        />
+                      </Td>
+                    )}
+                    {isColumnVisible("VersionStatus") && (
+                      <Td
+                        dataLabel={Columns.VersionStatus}
+                        className={tableCellTop}
+                      >
+                        <VersionStatus
+                          displayStatus={displayStatus}
+                          isUploadedManually={isUploadedManually}
+                          isConnected={isConnected}
+                          agentVersion={agentVersion}
+                          agentVersionWarning={agentVersionWarning}
+                          applianceUpdateSupported={applianceUpdateSupported}
+                          onDownloadAgentImage={
+                            offerAgentImageDownload
+                              ? () => handleDownloadAgentImage(source)
+                              : undefined
+                          }
+                          isDownloadingAgentImage={
+                            isAgentImageDownloadingForSource
+                          }
+                          agentImageDownloadError={
+                            showAgentImageDownloadError
+                              ? agentImageDownloadError
+                              : null
+                          }
+                          onGenerateNewOva={
+                            onDownloadOva
+                              ? () => onDownloadOva(source.id)
+                              : undefined
+                          }
+                        />
+                      </Td>
+                    )}
+                    {isColumnVisible("Hosts") && (
+                      <Td dataLabel={Columns.Hosts} className={tableCellTop}>
+                        {source?.inventory?.vcenter?.infra.totalHosts ??
+                          VALUE_NOT_AVAILABLE}
+                      </Td>
+                    )}
+                    {isColumnVisible("VMs") && (
+                      <Td dataLabel={Columns.VMs} className={tableCellTop}>
+                        {source?.inventory?.vcenter?.vms.total ??
+                          VALUE_NOT_AVAILABLE}
+                      </Td>
+                    )}
+                    {isColumnVisible("Networks") && (
+                      <Td dataLabel={Columns.Networks} className={tableCellTop}>
+                        {source?.inventory?.vcenter?.infra.networks?.length ??
+                          VALUE_NOT_AVAILABLE}
+                      </Td>
+                    )}
+                    {isColumnVisible("Datastores") && (
+                      <Td
+                        dataLabel={Columns.Datastores}
+                        className={tableCellTop}
+                      >
+                        {source?.inventory?.vcenter?.infra.datastores?.length ??
+                          VALUE_NOT_AVAILABLE}
+                      </Td>
+                    )}
+                    {isColumnVisible("DataCollectedOn") && (
+                      <Td
+                        dataLabel={Columns.DataCollectedOn}
+                        className={tableCellTop}
+                        modifier="nowrap"
+                      >
+                        <TimestampTableCell
+                          columnLabel={Columns.DataCollectedOn}
+                          ms={getSourceDataCollectedMs(source)}
+                          helpText={TIMESTAMP_COLUMN_HELP.dataCollected}
+                        />
+                      </Td>
+                    )}
+                    {isColumnVisible("ImportedToConsole") && (
+                      <Td
+                        dataLabel={Columns.ImportedToConsole}
+                        className={tableCellTop}
+                        modifier="nowrap"
+                      >
+                        <TimestampTableCell
+                          columnLabel={Columns.ImportedToConsole}
+                          ms={getSourceImportedMs(source)}
+                          helpText={
+                            TIMESTAMP_COLUMN_HELP.importedDiscoveryAppliance
+                          }
+                        />
+                      </Td>
+                    )}
+                    <Td
+                      dataLabel={Columns.Assessments}
+                      className={tableCellTop}
+                    >
+                      <Button
+                        variant="link"
+                        isInline
+                        aria-label={`Show assessments for ${source.name}`}
+                        onClick={() => {
+                          const search = new URLSearchParams({
+                            sourceId: source.id,
+                          });
+                          void navigate({
+                            pathname: routes.assessments,
+                            search: `?${search.toString()}`,
+                          });
+                        }}
+                      >
+                        {assessmentCount}
+                      </Button>
+                    </Td>
+                    {isColumnVisible("Actions") && (
+                      <Td dataLabel={Columns.Actions} modifier="fitContent">
+                        {uploadOnly ? (
+                          <>
+                            {isUploadAllowed && source.name !== "Example" && (
+                              <UploadInventoryAction sourceId={source.id} />
+                            )}
+                          </>
+                        ) : (
+                          <Dropdown
+                            isOpen={openDropdowns[source.id] || false}
+                            popperProps={{
+                              appendTo: () => document.body,
+                              position: "end",
+                            }}
+                            onOpenChange={(isOpen) =>
+                              setOpenDropdowns((prev) => ({
+                                ...prev,
+                                [source.id]: isOpen,
+                              }))
+                            }
+                            toggle={(
+                              toggleRef: React.Ref<MenuToggleElement>,
+                            ) => (
+                              <MenuToggle
+                                ref={toggleRef}
+                                aria-label="Actions"
+                                variant="plain"
+                                onClick={() =>
+                                  setOpenDropdowns((prev) => ({
+                                    ...prev,
+                                    [source.id]: !prev[source.id],
+                                  }))
+                                }
+                                icon={<RhUiEllipsisVerticalIcon />}
+                                style={{ padding: 0, width: "fit-content" }}
+                              />
+                            )}
+                          >
+                            <DropdownList>
+                              {onCreateAssessment ? (
+                                <DropdownItem
+                                  onClick={() => {
+                                    setOpenDropdowns((prev) => ({
+                                      ...prev,
+                                      [source.id]: false,
+                                    }));
+                                    handleCreateAssessment(source.id);
+                                  }}
+                                >
+                                  Create assessment
+                                </DropdownItem>
+                              ) : null}
+                              <DropdownItem
+                                isDisabled={!onDownloadOva}
+                                onClick={() => {
+                                  setOpenDropdowns((prev) => ({
+                                    ...prev,
+                                    [source.id]: false,
+                                  }));
+                                  onDownloadOva?.(source.id);
+                                }}
+                              >
+                                Download OVA
+                              </DropdownItem>
+                              {offerAgentImageDownload ? (
+                                <DropdownItem
+                                  isDisabled={isAgentImageDownloadingForSource}
+                                  onClick={() => {
+                                    setOpenDropdowns((prev) => ({
+                                      ...prev,
+                                      [source.id]: false,
+                                    }));
+                                    handleDownloadAgentImage(source);
+                                  }}
+                                >
+                                  Download agent image
+                                </DropdownItem>
+                              ) : null}
                               <DropdownItem
                                 onClick={() => {
                                   setOpenDropdowns((prev) => ({
                                     ...prev,
                                     [source.id]: false,
                                   }));
-                                  handleCreateAssessment(source.id);
+                                  setShowOVASetUpInstructions(true);
                                 }}
                               >
-                                Create assessment
+                                OVA set up instructions
                               </DropdownItem>
-                            ) : null}
-                            <DropdownItem
-                              isDisabled={!onDownloadOva}
-                              onClick={() => {
-                                setOpenDropdowns((prev) => ({
-                                  ...prev,
-                                  [source.id]: false,
-                                }));
-                                onDownloadOva?.(source.id);
-                              }}
-                            >
-                              Download OVA
-                            </DropdownItem>
-                            <DropdownItem
-                              onClick={() => {
-                                setOpenDropdowns((prev) => ({
-                                  ...prev,
-                                  [source.id]: false,
-                                }));
-                                setShowOVASetUpInstructions(true);
-                              }}
-                            >
-                              OVA set up instructions
-                            </DropdownItem>
-                            <DropdownItem
-                              isDisabled={!onEditEnvironment}
-                              onClick={() => {
-                                setOpenDropdowns((prev) => ({
-                                  ...prev,
-                                  [source.id]: false,
-                                }));
-                                onEditEnvironment?.(source.id);
-                              }}
-                            >
-                              Edit discovery appliance
-                            </DropdownItem>
-                            <DropdownItem
-                              isDisabled={
-                                vm.isDeletingSource || source.name === "Example"
-                              }
-                              onClick={() => setDeleteTarget(source)}
-                            >
-                              Delete discovery appliance
-                            </DropdownItem>
-                          </DropdownList>
-                        </Dropdown>
-                      )}
-                    </Td>
-                  )}
-                </Tr>
-              </Tbody>
-            );
-          })}
-        </Table>
-      </div>
+                              <DropdownItem
+                                isDisabled={!onEditEnvironment}
+                                onClick={() => {
+                                  setOpenDropdowns((prev) => ({
+                                    ...prev,
+                                    [source.id]: false,
+                                  }));
+                                  onEditEnvironment?.(source.id);
+                                }}
+                              >
+                                Edit discovery appliance
+                              </DropdownItem>
+                              <DropdownItem
+                                isDisabled={
+                                  vm.isDeletingSource ||
+                                  source.name === "Example"
+                                }
+                                onClick={() => setDeleteTarget(source)}
+                              >
+                                Delete discovery appliance
+                              </DropdownItem>
+                            </DropdownList>
+                          </Dropdown>
+                        )}
+                      </Td>
+                    )}
+                  </Tr>
+                </Tbody>
+              );
+            })}
+          </Table>
+        </div>
+      </StackItem>
       {showOVASetUpInstructions && (
         <OVASetUpInstructionsModal
           onClose={() => setShowOVASetUpInstructions(false)}
@@ -922,6 +1024,8 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
       >
         Are you sure you want to delete <b>{selectedAssessment?.name}</b>?
       </ConfirmationModal>
-    </div>
+    </Stack>
   );
 };
+
+SourcesTable.displayName = "SourcesTable";
