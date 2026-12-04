@@ -44,8 +44,9 @@ export const OVASetUpInstructions: React.FC = () => {
             {
               text: (
                 <span>
-                  Open your discovery appliance using the IP address, then
-                  connect to your VMware environment.
+                  Navigate to your discovery appliance at{" "}
+                  <b>https://&lt;appliance-ip&gt;:3333</b>, then connect it to
+                  your VMware environment.
                 </span>
               ),
             },
