@@ -1,7 +1,10 @@
 import type { Job } from "@openshift-migration-advisor/planner-sdk";
 import { JobStatus } from "@openshift-migration-advisor/planner-sdk";
 
-import type { RvtoolsUploadState } from "../../../data/stores/JobsStore";
+import type {
+  RvtoolsFileUploadResultStatus,
+  RvtoolsUploadState,
+} from "../../../data/stores/JobsStore";
 
 export const getRvtoolsJobProgressValue = (status: JobStatus): number => {
   switch (status) {
@@ -14,6 +17,22 @@ export const getRvtoolsJobProgressValue = (status: JobStatus): number => {
     case JobStatus.Completed:
       return 100;
     default:
+      return 0;
+  }
+};
+
+/** Progress for one file in the sequential RVTools upload queue. */
+export const getRVToolsFileUploadProgress = (
+  fileStatus: RvtoolsFileUploadResultStatus,
+  jobStatus?: JobStatus,
+): number => {
+  switch (fileStatus) {
+    case "valid":
+    case "invalid":
+      return 100;
+    case "processing":
+      return jobStatus ? getRvtoolsJobProgressValue(jobStatus) : 0;
+    case "pending":
       return 0;
   }
 };

@@ -31,6 +31,24 @@ vi.mock("../../view-models/useReportPageViewModel", () => ({
   useReportPageViewModel: () => mockVm,
 }));
 
+vi.mock(
+  "../../../assessment/view-models/useUpdateRvtoolsAssessmentViewModel",
+  () => ({
+    useUpdateRVToolsAssessmentViewModel: () => ({
+      isOpen: false,
+      openRVtoolAssessmentModal: vi.fn(),
+      closeRVtoolAssessmentModal: vi.fn(),
+      onSubmit: vi.fn(),
+      onCancel: vi.fn(),
+      onClearError: vi.fn(),
+      isLoading: false,
+      hasError: false,
+      errorMessage: undefined,
+      files: [],
+    }),
+  }),
+);
+
 // Mock react-router-dom
 vi.mock("react-router-dom", () => ({
   Link: ({
@@ -253,6 +271,7 @@ function makeBaseVm(
     removeRvtoolsUploadResult: vi.fn(),
     canAppendRvtoolsFiles: false,
     rvtoolsPendingUploadBatches: [],
+    rvtoolsUploadFailures: [],
     isRvtoolsUploadWarningDismissed: () => false,
     dismissRvtoolsUploadWarning: vi.fn(),
     openAppendRvtoolsFromErrorReview: vi.fn(),

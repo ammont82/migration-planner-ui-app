@@ -53,6 +53,21 @@ vi.mock("../../view-models/useAssessmentPageViewModel", async () => {
   };
 });
 
+vi.mock("../../view-models/useCreateRvtoolsAssessmentViewModel", () => ({
+  useCreateRVToolsAssessmentViewModel: () => ({
+    isOpen: false,
+    openRVtoolAssessmentModal: vi.fn(),
+    closeRVtoolAssessmentModal: vi.fn(),
+    onSubmit: vi.fn(),
+    onCancel: vi.fn(),
+    onClearError: vi.fn(),
+    isLoading: false,
+    hasError: false,
+    errorMessage: undefined,
+    files: [],
+  }),
+}));
+
 vi.mock("react-router-dom", () => ({
   Link: ({
     children,
@@ -63,6 +78,13 @@ vi.mock("react-router-dom", () => ({
   }): React.ReactElement => <a href={to}>{children}</a>,
   useNavigate: () => vi.fn(),
 }));
+
+vi.mock(
+  "../../../assessment/views/create-rvtools/UpdateRvtoolsAssessmentModal",
+  () => ({
+    default: (): null => null,
+  }),
+);
 
 vi.mock(
   "@patternfly/react-component-groups/dist/dynamic/ColumnManagementModal",
@@ -91,39 +113,19 @@ const makeViewModel = (
   overrides: Partial<AssessmentPageViewModel> = {},
 ): AssessmentPageViewModel => ({
   sources: [],
-  identity: null,
-  currentJob: null,
-  isCreatingJob: false,
-  jobCreateError: undefined,
-  isJobProcessing: false,
-  jobProgressValue: 0,
-  jobProgressLabel: "",
-  jobError: null,
-  isNavigatingToReport: false,
   isDeletingAssessment: false,
-  deleteError: undefined,
-  isUpdatingAssessment: false,
-  updateError: undefined,
   isColumnModalOpen: false,
   setIsColumnModalOpen: vi.fn(),
   visibleColumns: DEFAULT_VISIBLE_COLUMNS,
   setVisibleColumns: vi.fn(),
   sortBy: undefined,
   setSortBy: vi.fn(),
-  createRVToolsJob: vi.fn(),
-  clearJobCreateError: vi.fn(),
-  clearRvtoolsUploadResults: vi.fn(),
-  removeRvtoolsUploadResult: vi.fn(),
-  completePartialRvtoolsUpload: vi.fn().mockResolvedValue(undefined),
-  cancelRVToolsJob: vi.fn(),
   updateAssessment: vi.fn(),
   deleteAssessment: vi.fn(),
   shareAssessment: vi.fn(),
   isSharingAssessment: false,
-  shareError: undefined,
   unshareAssessment: vi.fn(),
   isUnsharingAssessment: false,
-  unshareError: undefined,
   selectedSources: [],
   setSelectedSources: vi.fn(),
   selectedOwners: [],

@@ -21,7 +21,10 @@ import { Symbols } from "../../../config/Dependencies";
 import type { IAssessmentsStore } from "../../../data/stores/interfaces/IAssessmentsStore";
 import type { IJobsStore } from "../../../data/stores/interfaces/IJobsStore";
 import type { ISourcesStore } from "../../../data/stores/interfaces/ISourcesStore";
-import type { RvtoolsUploadState } from "../../../data/stores/JobsStore";
+import type {
+  RvtoolsFileUploadResult,
+  RvtoolsUploadState,
+} from "../../../data/stores/JobsStore";
 import type { RvtoolsPendingUploadBatch } from "../../../data/stores/rvtoolsLocalPersistence";
 import { useIsPartner } from "../../../hooks/useIdentity";
 import { formatAssessmentDateTime } from "../../../lib/common/Time";
@@ -40,6 +43,7 @@ import {
   type ClusterViewModel,
   resolveSelectedClusterId,
 } from "../helpers/clusterViewModel";
+import { getRvtoolsUploadFailures } from "../helpers/getRvtoolsUploadFailures";
 import {
   extractScopedInventoryData,
   type ReportInventorySource,
@@ -343,6 +347,7 @@ export interface ReportPageViewModel {
   jobProgressLabel: string;
   jobError: Error | null;
   rvtoolsUpload?: RvtoolsUploadState;
+  rvtoolsUploadFailures: RvtoolsFileUploadResult[];
   isNavigatingToReport: boolean;
   rvtoolsAppendSuccessMessage: string | null;
   dismissRvtoolsAppendSuccess: () => void;
@@ -559,6 +564,9 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     persistenceStore,
     jobState,
   });
+  const rvtoolsUploadFailures = getRvtoolsUploadFailures(
+    jobState.rvtoolsUpload?.results,
+  );
 
   const useV2ReportInventory = assessment?.sourceType === "rvtools";
 
@@ -974,6 +982,7 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     jobProgressLabel: rvtoolsUploadJob.jobProgressLabel,
     jobError: rvtoolsUploadJob.jobError,
     rvtoolsUpload: jobState.rvtoolsUpload,
+    rvtoolsUploadFailures,
     isNavigatingToReport: rvtoolsUploadJob.isNavigatingToReport,
     rvtoolsAppendSuccessMessage: rvtoolsUploadJob.rvtoolsAppendSuccessMessage,
     dismissRvtoolsAppendSuccess: rvtoolsUploadJob.dismissRvtoolsAppendSuccess,

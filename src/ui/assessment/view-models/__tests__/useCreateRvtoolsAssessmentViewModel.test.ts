@@ -1,289 +1,186 @@
-import { act, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Job } from "@openshift-migration-advisor/planner-sdk";
+import { JobStatus } from "@openshift-migration-advisor/planner-sdk";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useCreateRvtoolsAssessmentViewModel } from "../useCreateRvtoolsAssessmentViewModel";
+import {
+  JOB_POLLING_INTERVAL,
+  type JobsStoreState,
+} from "../../../../data/stores/JobsStore";
+import { useCreateRVToolsAssessmentViewModel } from "../useCreateRvtoolsAssessmentViewModel";
+
+const mockNavigate = vi.fn();
+let mockJobsStore: {
+  cancelRVToolsJob: ReturnType<typeof vi.fn>;
+  clearCreateError: ReturnType<typeof vi.fn>;
+  clearRvtoolsUploadResults: ReturnType<typeof vi.fn>;
+  createRVToolsJob: ReturnType<typeof vi.fn>;
+  getSnapshot: ReturnType<typeof vi.fn>;
+  reset: ReturnType<typeof vi.fn>;
+  startPolling: ReturnType<typeof vi.fn>;
+  stopPolling: ReturnType<typeof vi.fn>;
+  subscribe: ReturnType<typeof vi.fn>;
+};
+let jobsStoreState: JobsStoreState;
+let jobsListeners: Set<() => void>;
+
+vi.mock("react-router-dom", () => ({
+  useNavigate: () => mockNavigate,
+}));
+
+vi.mock("@openshift-migration-advisor/ioc", () => ({
+  useInjection: () => mockJobsStore,
+}));
+
+const makeJob = (overrides: Partial<Job> = {}): Job => ({
+  id: 1,
+  status: JobStatus.Pending,
+  assessmentId: undefined,
+  ...overrides,
+});
 
 const makeFile = (name: string): File =>
   new File(["content"], name, {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
 
-describe("useCreateRvtoolsAssessmentViewModel", () => {
+describe("useCreateRVToolsAssessmentViewModel", () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("allows submit when files are staged and consent is checked", () => {
-    const { result } = renderHook(() =>
-      useCreateRvtoolsAssessmentViewModel({
-        mode: "create",
-        isOpen: true,
-        isFormDisabled: false,
+    vi.clearAllMocks();
+    jobsStoreState = {
+      currentJob: null,
+      isCreating: false,
+      createError: undefined,
+    };
+    jobsListeners = new Set();
+    mockJobsStore = {
+      cancelRVToolsJob: vi.fn().mockResolvedValue(null),
+      clearCreateError: vi.fn(),
+      clearRvtoolsUploadResults: vi.fn(),
+      createRVToolsJob: vi.fn().mockResolvedValue(makeJob()),
+      getSnapshot: vi.fn(() => jobsStoreState),
+      reset: vi.fn(),
+      startPolling: vi.fn(),
+      stopPolling: vi.fn(),
+      subscribe: vi.fn((listener: () => void) => {
+        jobsListeners.add(listener);
+        return () => jobsListeners.delete(listener);
       }),
-    );
-
-    act(() => {
-      result.current.setAssessmentName("My assessment");
-      result.current.setConsentChecked(true);
-      result.current.addFiles([makeFile("good.xlsx")]);
-    });
-
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-
-    expect(result.current.canSubmit).toBe(true);
-    expect(result.current.primaryButtonLabel).toBe("Create assessment");
-    expect(result.current.getStagedFilesForSubmit()).toHaveLength(1);
+    };
   });
 
-  it("clears job error when the last invalid staged file is removed", () => {
-    const onClearError = vi.fn();
-    const bad = makeFile("bad.xlsx");
-    const good = makeFile("good.xlsx");
-    const { result } = renderHook(() =>
-      useCreateRvtoolsAssessmentViewModel({
-        mode: "create",
-        isOpen: true,
-        isFormDisabled: false,
-        onClearError,
-      }),
-    );
+  it("opens and closes the assessment modal", () => {
+    const { result } = renderHook(() => useCreateRVToolsAssessmentViewModel());
 
-    act(() => {
-      result.current.setAssessmentName("My assessment");
-      result.current.setConsentChecked(true);
-      result.current.addFiles([bad, good]);
-    });
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
+    expect(result.current.isOpen).toBe(false);
+    act(() => result.current.openRVtoolAssessmentModal());
+    expect(result.current.isOpen).toBe(true);
 
-    act(() => {
-      result.current.applyUploadResults([
-        {
-          fileName: bad.name,
-          fileSize: bad.size,
-          status: "invalid",
-          errorMessage: "not a valid zip file",
-        },
-        {
-          fileName: good.name,
-          fileSize: good.size,
-          status: "valid",
-        },
-      ]);
-    });
-
-    const badId = result.current.stagedFiles.find(
-      (entry) => entry.file.name === "bad.xlsx",
-    )?.id;
-    expect(badId).toBeDefined();
-
-    onClearError.mockClear();
-
-    act(() => {
-      result.current.removeFile(badId!);
-    });
-
-    expect(onClearError).toHaveBeenCalledOnce();
-    expect(result.current.invalidFileCount).toBe(0);
-    expect(result.current.showReviewTable).toBe(false);
-    expect(result.current.canSubmit).toBe(true);
-    expect(result.current.getStagedFilesForSubmit()).toHaveLength(1);
-    expect(result.current.stagedFiles[0]?.status).toBe("staged");
+    act(() => result.current.closeRVtoolAssessmentModal());
+    expect(result.current.isOpen).toBe(false);
   });
 
-  it("restores the upload view when the last recovery row is removed", () => {
-    const bad = makeFile("bad.xlsx");
-    const { result } = renderHook(() =>
-      useCreateRvtoolsAssessmentViewModel({
-        mode: "create",
-        isOpen: true,
-        isFormDisabled: false,
-      }),
-    );
+  it("creates a job and starts polling after submission", async () => {
+    const { result } = renderHook(() => useCreateRVToolsAssessmentViewModel());
+    const file = makeFile("assessment.xlsx");
 
     act(() => {
-      result.current.setAssessmentName("My assessment");
-      result.current.setConsentChecked(true);
-      result.current.addFiles([bad]);
-    });
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-    act(() => {
-      result.current.applyUploadResults([
-        {
-          fileName: bad.name,
-          fileSize: bad.size,
-          status: "invalid",
-          errorMessage: "not valid",
-        },
-      ]);
-    });
-
-    const badId = result.current.stagedFiles[0]?.id;
-    expect(badId).toBeDefined();
-    if (badId) {
-      act(() => {
-        result.current.removeFile(badId);
+      result.current.onSubmit({
+        name: "My assessment",
+        consentChecked: true,
+        files: [file],
       });
-    }
+    });
 
-    expect(result.current.showReviewTable).toBe(false);
-    expect(result.current.stagedFiles).toHaveLength(0);
+    await waitFor(() => {
+      expect(mockJobsStore.createRVToolsJob).toHaveBeenCalledWith(
+        "My assessment",
+        [file],
+      );
+      expect(mockJobsStore.startPolling).toHaveBeenCalledWith(
+        JOB_POLLING_INTERVAL,
+      );
+    });
+    expect(mockJobsStore.stopPolling).toHaveBeenCalledOnce();
+    expect(mockJobsStore.reset).toHaveBeenCalledOnce();
   });
 
-  it("resolves partial assessment when the last invalid file is removed", () => {
-    const onPartialAssessmentResolved = vi.fn();
-    const bad = makeFile("bad.xlsx");
-    const good = makeFile("good.xlsx");
-    const { result } = renderHook(() =>
-      useCreateRvtoolsAssessmentViewModel({
-        mode: "create",
-        isOpen: true,
-        isFormDisabled: false,
-        resumePartialAssessmentId: "assessment-partial",
-        onPartialAssessmentResolved,
+  it("waits for queued files before navigating to the assessment report", async () => {
+    jobsStoreState = {
+      currentJob: makeJob({
+        status: JobStatus.Completed,
+        assessmentId: "assessment-1",
       }),
-    );
+      isCreating: false,
+      createError: undefined,
+      rvtoolsUpload: {
+        results: [
+          { fileName: "first.xlsx", fileSize: 1, status: "valid" },
+          { fileName: "second.xlsx", fileSize: 2, status: "pending" },
+        ],
+      },
+    };
 
-    act(() => {
-      result.current.setAssessmentName("My assessment");
-      result.current.setConsentChecked(true);
-      result.current.addFiles([good, bad]);
-    });
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-    act(() => {
-      result.current.applyUploadResults([
-        {
-          fileName: good.name,
-          fileSize: good.size,
-          status: "valid",
-        },
-        {
-          fileName: bad.name,
-          fileSize: bad.size,
-          status: "invalid",
-          errorMessage: "not a valid zip file",
-        },
-      ]);
-    });
+    renderHook(() => useCreateRVToolsAssessmentViewModel());
 
-    const badId = result.current.stagedFiles.find(
-      (entry) => entry.file.name === "bad.xlsx",
-    )?.id;
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockJobsStore.stopPolling).not.toHaveBeenCalled();
 
+    jobsStoreState = {
+      ...jobsStoreState,
+      rvtoolsUpload: {
+        results: [
+          { fileName: "first.xlsx", fileSize: 1, status: "valid" },
+          { fileName: "second.xlsx", fileSize: 2, status: "valid" },
+        ],
+      },
+    };
     act(() => {
-      result.current.removeFile(badId!);
+      jobsListeners.forEach((listener) => listener());
     });
 
-    expect(onPartialAssessmentResolved).toHaveBeenCalledOnce();
-    expect(result.current.stagedFiles).toHaveLength(0);
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledOnce();
+    });
+    expect(mockJobsStore.stopPolling).toHaveBeenCalledOnce();
   });
 
-  it("allows retry after all files fail when the assessment name is edited", () => {
-    const onClearRvtoolsUpload = vi.fn();
-    const bad = makeFile("bad.xlsx");
-    const { result } = renderHook(() =>
-      useCreateRvtoolsAssessmentViewModel({
-        mode: "create",
-        isOpen: true,
-        isFormDisabled: false,
-        onClearRvtoolsUpload,
+  it("remains loading while a queued file is being submitted", () => {
+    jobsStoreState = {
+      currentJob: makeJob({
+        status: JobStatus.Completed,
+        assessmentId: "assessment-1",
       }),
-    );
+      isCreating: false,
+      createError: undefined,
+      rvtoolsUpload: {
+        results: [
+          { fileName: "first.xlsx", fileSize: 1, status: "valid" },
+          { fileName: "second.xlsx", fileSize: 2, status: "processing" },
+        ],
+      },
+    };
 
-    act(() => {
-      result.current.setAssessmentName("1234");
-      result.current.setConsentChecked(true);
-      result.current.addFiles([bad]);
-    });
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-    act(() => {
-      result.current.applyUploadResults([
-        {
-          fileName: bad.name,
-          fileSize: bad.size,
-          status: "invalid",
-          errorMessage:
-            "failed to create assessment: assessment with name '1234' already exists",
-        },
-      ]);
-    });
+    const { result } = renderHook(() => useCreateRVToolsAssessmentViewModel());
 
-    expect(result.current.canSubmit).toBe(false);
-    expect(result.current.showReviewTable).toBe(true);
+    expect(result.current.isLoading).toBe(true);
+    expect(mockNavigate).not.toHaveBeenCalled();
 
-    act(() => {
-      result.current.setAssessmentName("1235");
-    });
+    act(() => result.current.onCancel());
 
-    expect(onClearRvtoolsUpload).toHaveBeenCalledOnce();
-    expect(result.current.showReviewTable).toBe(false);
-    expect(result.current.canSubmit).toBe(true);
-    expect(result.current.getStagedFilesForSubmit()).toHaveLength(1);
+    expect(mockJobsStore.cancelRVToolsJob).toHaveBeenCalledOnce();
+    expect(result.current.isOpen).toBe(false);
   });
 
-  it("does not resolve partial assessment when replacing the last invalid file", () => {
-    const onPartialAssessmentResolved = vi.fn();
-    const bad = makeFile("bad.xlsx");
-    const good = makeFile("good.xlsx");
-    const replacement = makeFile("fixed.xlsx");
-    const { result } = renderHook(() =>
-      useCreateRvtoolsAssessmentViewModel({
-        mode: "create",
-        isOpen: true,
-        isFormDisabled: false,
-        resumePartialAssessmentId: "assessment-partial",
-        onPartialAssessmentResolved,
-      }),
-    );
+  it("cancels an active job and closes the modal", () => {
+    const { result } = renderHook(() => useCreateRVToolsAssessmentViewModel());
 
     act(() => {
-      result.current.setConsentChecked(true);
-      result.current.addFiles([good, bad]);
-    });
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-    act(() => {
-      result.current.applyUploadResults([
-        {
-          fileName: good.name,
-          fileSize: good.size,
-          status: "valid",
-        },
-        {
-          fileName: bad.name,
-          fileSize: bad.size,
-          status: "invalid",
-        },
-      ]);
+      result.current.openRVtoolAssessmentModal();
+      result.current.onCancel();
     });
 
-    const badId = result.current.stagedFiles.find(
-      (entry) => entry.file.name === "bad.xlsx",
-    )?.id;
-
-    act(() => {
-      result.current.replaceFile(badId!, replacement);
-    });
-    act(() => {
-      vi.advanceTimersByTime(600);
-    });
-
-    expect(onPartialAssessmentResolved).not.toHaveBeenCalled();
-    expect(result.current.getStagedFilesForSubmit()).toHaveLength(1);
-    expect(result.current.getStagedFilesForSubmit()[0].name).toBe("fixed.xlsx");
+    expect(mockJobsStore.cancelRVToolsJob).toHaveBeenCalledOnce();
+    expect(result.current.isOpen).toBe(false);
   });
 });

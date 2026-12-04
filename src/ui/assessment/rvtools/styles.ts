@@ -1,61 +1,18 @@
 import { css } from "@emotion/css";
 
-export const dropzoneStyle = css`
-  border: 1px dashed var(--pf-t--global--border--color--100);
-  border-radius: var(--pf-t--global--border--radius--small);
-  padding: var(--pf-t--global--spacer--lg);
-  display: flex;
-  align-items: center;
-  gap: var(--pf-t--global--spacer--md);
-  background: var(--pf-t--global--background--color--secondary--default);
-`;
-
-export const dropzoneIntroStyle = css`
-  color: var(--pf-t--global--text--color--subtle);
-  margin-bottom: var(--pf-t--global--spacer--md);
-`;
-
-export const dropzoneTextStyle = css`
-  flex: 1;
-  color: var(--pf-t--global--text--color--subtle);
-`;
-
-export const stagedFilesPanelStyle = css`
+export const filesPanelStyle = css`
   margin-top: var(--pf-t--global--spacer--md);
+  & ul {
+    max-height: calc(4.5rem * 3 + var(--pf-t--global--spacer--md) * 2);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: var(--pf-t--global--spacer--xs);
+  }
 `;
 
-export const stagedFilesToolbarToggleStyle = css`
-  display: inline-flex;
-  align-items: center;
-  gap: var(--pf-t--global--spacer--sm);
-  font-weight: var(--pf-t--global--font--weight--body--bold);
-`;
-
-export const stagedFilesToolbarIconStyle = css`
-  color: var(--pf-t--global--icon--color--brand--default);
-`;
-
-/** Approximate block height per staged row (meta + progress + divider). */
-const stagedFileRowBlockHeight = "4.5rem";
-const stagedFilesVisibleRowCount = 3;
-
-export const stagedFilesListStyle = css`
-  display: flex;
-  flex-direction: column;
-  gap: var(--pf-t--global--spacer--md);
-  margin-top: var(--pf-t--global--spacer--sm);
-  max-height: calc(
-    ${stagedFileRowBlockHeight} * ${stagedFilesVisibleRowCount} +
-      var(--pf-t--global--spacer--md) * ${stagedFilesVisibleRowCount - 1}
-  );
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-right: var(--pf-t--global--spacer--xs);
-`;
-
-export const stagedFileRowStyle = css`
+export const fileRowStyle = css`
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto auto;
   column-gap: var(--pf-t--global--spacer--sm);
   row-gap: var(--pf-t--global--spacer--xs);
@@ -69,7 +26,7 @@ export const stagedFileRowStyle = css`
   }
 `;
 
-export const stagedFileMetaStyle = css`
+export const fileMetaStyle = css`
   grid-column: 1;
   grid-row: 1;
   min-width: 0;
@@ -78,17 +35,12 @@ export const stagedFileMetaStyle = css`
   gap: var(--pf-t--global--spacer--sm);
 `;
 
-export const stagedFileNameStyle = css`
+export const fileNameStyle = css`
   min-width: 0;
   flex: 1;
 `;
 
-export const stagedFileProgressStyle = css`
-  grid-column: 1 / -1;
-  grid-row: 2;
-`;
-
-export const stagedFileActionsStyle = css`
+export const fileActionsStyle = css`
   grid-column: 2;
   grid-row: 1;
   display: flex;
@@ -96,12 +48,24 @@ export const stagedFileActionsStyle = css`
   gap: var(--pf-t--global--spacer--sm);
 `;
 
-export const stagedFilePercentStyle = css`
+export const fileStatusStyle = css`
+  grid-column: 1 / -1;
+  grid-row: 2;
+`;
+
+export const filePercentStyle = css`
   color: var(--pf-t--global--text--color--subtle);
   font-size: var(--pf-t--global--font--size--sm);
 `;
 
-export const stagedFileCompleteIconStyle = css`
+export const fileStatusSummaryStyle = css`
+  display: flex;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--sm);
+  margin-bottom: var(--pf-t--global--spacer--xs);
+`;
+
+export const fileCompleteIconStyle = css`
   color: var(--pf-t--global--icon--color--status--success--default);
 `;
 
@@ -116,8 +80,4 @@ export const reviewTableActionsStyle = css`
   gap: var(--pf-t--global--spacer--md);
   white-space: nowrap;
   min-width: 7.5rem;
-`;
-
-export const hiddenInputStyle = css`
-  display: none;
 `;
