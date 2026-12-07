@@ -13,6 +13,7 @@ import React from "react";
 
 import { routes } from "../../../routing/Routes";
 import { AppPage } from "../../core/components/AppPage";
+import { HOME_TAB_LABELS } from "../../home/constants";
 import { useExampleReportViewModel } from "../view-models/useExampleReportViewModel";
 import { Dashboard } from "./assessment-report/Dashboard";
 import { ReportFilterBar } from "./assessment-report/ReportFilterBar";
@@ -28,11 +29,15 @@ const ExampleReport: React.FC = () => {
       breadcrumbs={[
         {
           key: 1,
-          to: routes.assessments,
           children: "Migration advisor",
         },
         {
           key: 2,
+          to: routes.assessments,
+          children: HOME_TAB_LABELS.assessments,
+        },
+        {
+          key: 3,
           children: "RVTools example report",
           isActive: true,
         },

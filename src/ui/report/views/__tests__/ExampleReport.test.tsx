@@ -72,14 +72,14 @@ describe("ExampleReport", () => {
 
     const breadcrumb = screen.getByRole("navigation", { name: /breadcrumb/i });
     expect(
-      within(breadcrumb).getByRole("link", { name: "Migration advisor" }),
+      within(breadcrumb).queryByText("Migration advisor"),
+    ).toBeInTheDocument();
+    expect(
+      within(breadcrumb).getByRole("link", { name: "Assessments" }),
     ).toHaveAttribute("href", routes.assessments);
     expect(
       within(breadcrumb).getByText("RVTools example report"),
     ).toBeInTheDocument();
-    expect(
-      within(breadcrumb).queryByText("assessments"),
-    ).not.toBeInTheDocument();
   });
 
   it("shows RVTools file-upload source metadata", () => {
