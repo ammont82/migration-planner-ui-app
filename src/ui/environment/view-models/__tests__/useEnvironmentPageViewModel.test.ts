@@ -1,18 +1,15 @@
 import type {
-  Assessment,
+  AssessmentV2Summary,
   Source,
 } from "@openshift-migration-advisor/planner-sdk";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  type AssessmentModel,
-  createAssessmentModel,
-} from "../../../../models/AssessmentModel";
-import {
   createSourceModel,
   type SourceModel,
 } from "../../../../models/SourceModel";
+import { makeAssessmentV2Summary } from "../../../../test-utils/assessmentApiFixtures";
 import { useEnvironmentPageViewModel } from "../useEnvironmentPageViewModel";
 
 // ---------------------------------------------------------------------------
@@ -55,7 +52,7 @@ let mockImagesStore: {
 
 let sourcesData: SourceModel[];
 let sourcesListeners: Set<() => void>;
-let assessmentsData: AssessmentModel[];
+let assessmentsData: AssessmentV2Summary[];
 let assessmentsListeners: Set<() => void>;
 
 vi.mock("@openshift-migration-advisor/ioc", () => ({
@@ -79,19 +76,21 @@ const makeSource = (overrides: Partial<Source> = {}): SourceModel =>
     ...overrides,
   } as Source);
 
-const makeAssessment = (overrides: Partial<Assessment> = {}): AssessmentModel =>
-  createAssessmentModel({
+const makeAssessment = (
+  overrides: Partial<AssessmentV2Summary> = {},
+): AssessmentV2Summary =>
+  makeAssessmentV2Summary({
     id: "assess-1",
     name: "test-assessment",
     ...overrides,
-  } as Assessment);
+  });
 
 const setSourcesData = (data: SourceModel[]): void => {
   sourcesData = data;
   sourcesListeners.forEach((fn) => fn());
 };
 
-const setAssessmentsData = (data: AssessmentModel[]): void => {
+const setAssessmentsData = (data: AssessmentV2Summary[]): void => {
   assessmentsData = data;
   assessmentsListeners.forEach((fn) => fn());
 };

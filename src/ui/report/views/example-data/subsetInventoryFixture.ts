@@ -78,9 +78,13 @@ const buildSubsetInventory = ({
     vmsCount,
     createdAt: EXAMPLE_SUBSET_CREATED_AT,
     inventory: {
-      vcenterId,
-      clusters: { [clusterKey]: scaledCluster },
-      vcenter: scaledCluster,
+      id: vcenterId,
+      data: {
+        infra: scaledCluster.infra,
+        vms: scaledCluster.vms,
+        vcenter: scaledCluster,
+        clusters: { [clusterKey]: scaledCluster },
+      } as unknown as InventoryData,
     },
   };
 };

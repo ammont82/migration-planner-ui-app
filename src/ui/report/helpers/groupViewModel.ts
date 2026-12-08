@@ -49,10 +49,8 @@ export const getSubsetInventoryLabel = (
     return name;
   }
 
-  const inventory = subset.inventory as
-    { vcenterVersion?: string; vcenter_version?: string } | undefined;
-  const version =
-    inventory?.vcenterVersion?.trim() || inventory?.vcenter_version?.trim();
+  const inventory = subset.inventory;
+  const version = inventory?.vcenterVersion?.trim();
   if (version) {
     return `vCenter ${version}`;
   }

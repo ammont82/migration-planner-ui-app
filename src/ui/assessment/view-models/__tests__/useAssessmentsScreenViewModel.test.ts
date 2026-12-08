@@ -1,13 +1,13 @@
-import type { Assessment } from "@openshift-migration-advisor/planner-sdk";
+import type {
+  AssessmentV2,
+  AssessmentV2Summary,
+} from "@openshift-migration-advisor/planner-sdk";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_POLLING_DELAY } from "../../../../lib/mvvm/PollableStore";
-import {
-  type AssessmentModel,
-  createAssessmentModel,
-} from "../../../../models/AssessmentModel";
+import { makeAssessmentV2Summary } from "../../../../test-utils/assessmentApiFixtures";
 import { useAssessmentsScreenViewModel } from "../useAssessmentsScreenViewModel";
 
 // ---------------------------------------------------------------------------
@@ -44,9 +44,11 @@ let mockAssessmentsStore: {
   stopPolling: ReturnType<typeof vi.fn>;
   subscribe: ReturnType<typeof vi.fn>;
   getSnapshot: ReturnType<typeof vi.fn>;
+  getDetailsSnapshot: ReturnType<typeof vi.fn>;
 };
 
-let assessmentsData: AssessmentModel[];
+let assessmentsData: AssessmentV2Summary[];
+let assessmentDetailsData: Map<string, AssessmentV2>;
 let assessmentsListeners: Set<() => void>;
 
 vi.mock("@openshift-migration-advisor/ioc", () => ({
@@ -61,15 +63,16 @@ vi.mock("@openshift-migration-advisor/ioc", () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-const makeAssessment = (overrides: Partial<Assessment> = {}): AssessmentModel =>
-  createAssessmentModel({
+const makeAssessment = (
+  overrides: Partial<AssessmentV2Summary> = {},
+): AssessmentV2Summary =>
+  makeAssessmentV2Summary({
     id: "a-1",
     name: "Test",
-    snapshots: [],
     ...overrides,
-  } as Assessment);
+  });
 
-const setAssessmentsData = (data: AssessmentModel[]): void => {
+const setAssessmentsData = (data: AssessmentV2Summary[]): void => {
   assessmentsData = data;
   assessmentsListeners.forEach((fn) => fn());
 };
@@ -82,6 +85,7 @@ describe("useAssessmentsScreenViewModel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     assessmentsData = [];
+    assessmentDetailsData = new Map();
     assessmentsListeners = new Set();
 
     mockAssessmentsStore = {
@@ -94,6 +98,7 @@ describe("useAssessmentsScreenViewModel", () => {
         return () => assessmentsListeners.delete(listener);
       }),
       getSnapshot: vi.fn(() => assessmentsData),
+      getDetailsSnapshot: vi.fn(() => assessmentDetailsData),
     };
   });
 

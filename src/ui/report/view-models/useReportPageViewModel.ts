@@ -1,6 +1,7 @@
 import { useInjection } from "@openshift-migration-advisor/ioc";
 import type {
   AssessmentSubsetInventory,
+  AssessmentV2,
   ClusterRequirementsResponse,
   Infra,
   InventoryData,
@@ -28,13 +29,11 @@ import type {
 import type { RvtoolsPendingUploadBatch } from "../../../data/stores/rvtoolsLocalPersistence";
 import { useIsPartner } from "../../../hooks/useIdentity";
 import { formatAssessmentDateTime } from "../../../lib/common/Time";
-import type { AssessmentModel } from "../../../models/AssessmentModel";
 import {
   getAssessmentDataCollectedMs,
   getAssessmentImportedMs,
 } from "../../../models/assessmentTimestamps";
 import type { SourceModel } from "../../../models/SourceModel";
-import type { SnapshotLike } from "../../../services/html-export/types";
 import { isUploadedFileSourceType } from "../../assessment/helpers/assessmentSource";
 import { MAX_RVTOOLS_FILES } from "../../assessment/rvtools";
 import {
@@ -45,8 +44,8 @@ import {
 } from "../helpers/clusterViewModel";
 import { getRvtoolsUploadFailures } from "../helpers/getRvtoolsUploadFailures";
 import {
-  extractScopedInventoryData,
   type ReportInventorySource,
+  reportInventorySourceFromV2,
 } from "../helpers/groupInventoryFilter";
 import {
   ALL_VMS_GROUP_ID,
@@ -248,7 +247,7 @@ export interface ReportPageViewModel {
   assessmentId: string | undefined;
 
   // Data (reactive from stores)
-  assessment: AssessmentLike | undefined;
+  assessment: AssessmentV2 | undefined;
   source: SourceModel | undefined;
   isInitialLoading: boolean;
   /** True while scoped v2 inventory is loading after filter changes (not full-page). */
@@ -282,11 +281,10 @@ export interface ReportPageViewModel {
   /** @deprecated Use viewingGroupView or vcenterFilterView */
   groupView: GroupViewModel;
 
-  // Computed data from latest snapshot
+  // Inventory data selected for the report
   infra: Infra | undefined;
   vms: VMs | undefined;
   clusters: { [key: string]: InventoryData } | undefined;
-  latestSnapshot: SnapshotLike;
   dataCollectedText: string;
   importedToConsoleText: string;
   clusterCount: number;
@@ -369,14 +367,6 @@ export interface ReportPageViewModel {
 // Internal types
 // ---------------------------------------------------------------------------
 
-type AssessmentLike = {
-  id: string | number;
-  sourceId?: string;
-  name?: string;
-  sourceType?: string;
-  snapshots?: SnapshotLike[];
-};
-
 type ClusterScopedView = ClusterViewModel &
   Required<
     Pick<ClusterViewModel, "viewInfra" | "viewVms" | "cpuCores" | "ramGB">
@@ -421,6 +411,10 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     assessmentsStore.subscribe.bind(assessmentsStore),
     assessmentsStore.getSnapshot.bind(assessmentsStore),
   );
+  const assessmentDetails = useSyncExternalStore(
+    assessmentsStore.subscribe.bind(assessmentsStore),
+    assessmentsStore.getDetailsSnapshot.bind(assessmentsStore),
+  );
 
   const sources = useSyncExternalStore(
     sourcesStore.subscribe.bind(sourcesStore),
@@ -434,15 +428,16 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
 
   const isPartner = useIsPartner();
 
-  // ---- Initial data fetch (always GET assessment for subset inventory data) --
+  // ---- Initial data fetch (GET detail plus list metadata) ------------------
   const [fetchState, doFetchData] = useAsyncFn(async () => {
     const sourcesPromise = sourcesStore.list();
 
     if (id) {
-      // LIST responses omit subset inventories. The SDK also normalizes a missing
-      // field to `subsetInventories: undefined`, so cache heuristics cannot tell
-      // list data apart from a GET response with no groups — always fetch by ID.
-      await Promise.all([assessmentsStore.get(id), sourcesPromise]);
+      await Promise.all([
+        assessmentsStore.get(id),
+        assessmentsStore.list(),
+        sourcesPromise,
+      ]);
       return;
     }
 
@@ -454,19 +449,22 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
   }, [doFetchData]);
 
   // ---- Assessment lookup ---------------------------------------------------
-  const assessment = useMemo(
-    () =>
-      assessments?.find((a: AssessmentModel) => String(a.id) === String(id)),
+  const assessmentSummary = useMemo(
+    () => assessments.find((entry) => entry.id === id),
     [assessments, id],
+  );
+  const assessment = useMemo(
+    () => (id ? assessmentDetails.get(id) : undefined),
+    [assessmentDetails, id],
   );
 
   // ---- Source lookup -------------------------------------------------------
   const source = useMemo(
     () =>
-      assessment?.sourceId
-        ? sources.find((entry) => entry.id === assessment.sourceId)
+      assessmentSummary?.sourceId
+        ? sources.find((entry) => entry.id === assessmentSummary.sourceId)
         : undefined,
-    [assessment, sources],
+    [assessmentSummary, sources],
   );
 
   // ---- Local UI state ------------------------------------------------------
@@ -484,18 +482,8 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     setSavedSizingDataMap((prev) => ({ ...prev, [data.clusterId]: data }));
   }, []);
 
-  // ---- Snapshot data -------------------------------------------------------
-  const latestSnapshot = useMemo((): SnapshotLike => {
-    if (assessment?.snapshotsSorted?.length) {
-      return assessment.snapshotsSorted[0];
-    }
-
-    const snapshots = assessment?.snapshots ?? [];
-    return snapshots.length > 0 ? snapshots[snapshots.length - 1] : {};
-  }, [assessment]);
-
   const subsetInventories = useMemo((): AssessmentSubsetInventory[] => {
-    const fromSnapshot = latestSnapshot.subsetInventories ?? [];
+    const groupsInventories = assessment?.groupsInventories ?? [];
     // VM group filter applies to discovery OVA assessments only (see isUploadedFileSourceType).
     if (
       !assessment?.sourceType ||
@@ -503,12 +491,15 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     ) {
       return [];
     }
-    return fromSnapshot;
-  }, [assessment, latestSnapshot.subsetInventories]);
+    return groupsInventories;
+  }, [assessment]);
 
   const fullInventory = useMemo(
-    () => latestSnapshot.inventory as ReportInventorySource | undefined,
-    [latestSnapshot.inventory],
+    () =>
+      assessment?.data
+        ? reportInventorySourceFromV2(assessment.data)
+        : undefined,
+    [assessment],
   );
 
   const resetClusterSelection = useCallback(() => {
@@ -540,8 +531,8 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
   } = useReportRvtoolsVcenterFilter({
     assessmentId: id,
     assessmentSourceType: assessment?.sourceType,
-    subsetInventoriesFromSnapshot:
-      latestSnapshot.subsetInventories ?? undefined,
+    groupsInventories: assessment?.groupsInventories,
+    assessmentVcenters: assessment?.vcenters,
     resetClusterSelection,
   });
 
@@ -581,7 +572,7 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     const subset = rvtoolsSubsetInventories.find(
       (entry) => entry.id === rvtoolsEffectiveVcenterSubsetId,
     );
-    return subset?.inventory;
+    return subset ? reportInventorySourceFromV2(subset.inventory) : undefined;
   }, [
     rvtoolsEffectiveVcenterSubsetId,
     rvtoolsSubsetInventories,
@@ -608,24 +599,39 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     ? v2ScopedInventory
     : groupFilterInventory;
 
-  const { infra, vms, clusters, vcenterId, vcenterVersion } = useMemo(
-    () => extractScopedInventoryData(activeInventory, latestSnapshot),
-    [activeInventory, latestSnapshot],
-  );
+  const { infra, vms, clusters, vcenterId, vcenterVersion } = useMemo(() => {
+    const assessmentInventory = assessment?.data;
+    return {
+      infra:
+        activeInventory?.infra ||
+        activeInventory?.vcenter?.infra ||
+        assessmentInventory?.data.infra,
+      vms:
+        activeInventory?.vms ||
+        activeInventory?.vcenter?.vms ||
+        assessmentInventory?.data.vms,
+      clusters: activeInventory?.clusters,
+      vcenterId:
+        activeInventory?.vcenterId ||
+        activeInventory?.vcenter?.id ||
+        assessmentInventory?.id,
+      vcenterVersion:
+        activeInventory?.vcenterVersion || assessmentInventory?.vcenterVersion,
+    };
+  }, [activeInventory, assessment?.data]);
 
-  const reportSummaryVms = useMemo(
-    () =>
-      (latestSnapshot.vms ||
-        latestSnapshot.inventory?.vms ||
-        latestSnapshot.inventory?.vcenter?.vms) as VMs | undefined,
-    [latestSnapshot],
-  );
+  const reportSummaryVms = assessment?.data?.data.vms;
 
-  const snapshotClusterCount = useMemo(() => {
-    const summaryClusters = latestSnapshot.inventory?.clusters as
-      { [key: string]: InventoryData } | undefined;
-    return summaryClusters ? Object.keys(summaryClusters).length : 0;
-  }, [latestSnapshot.inventory?.clusters]);
+  const inventoryClusterCount = useMemo(() => {
+    const inventoryData = assessment?.data?.data;
+    if (!inventoryData || !("clusters" in inventoryData)) {
+      return 0;
+    }
+    const summaryClusters = inventoryData.clusters;
+    return summaryClusters && typeof summaryClusters === "object"
+      ? Object.keys(summaryClusters).length
+      : 0;
+  }, [assessment]);
 
   const totalVcenterCount = useMemo(() => {
     if (rvtoolsSubsetInventories.length > 0) {
@@ -645,14 +651,18 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
   });
 
   const reportSummaryClusterCount = useMemo(() => {
-    if (snapshotClusterCount > 0) {
-      return snapshotClusterCount;
+    if (inventoryClusterCount > 0) {
+      return inventoryClusterCount;
     }
     if (allVcentersClusterCount != null && allVcentersClusterCount > 0) {
       return allVcentersClusterCount;
     }
     return countEmbeddedClustersAcrossSubsets(rvtoolsSubsetInventories);
-  }, [allVcentersClusterCount, rvtoolsSubsetInventories, snapshotClusterCount]);
+  }, [
+    allVcentersClusterCount,
+    inventoryClusterCount,
+    rvtoolsSubsetInventories,
+  ]);
 
   const vcenterFilterView = useMemo(() => {
     if (!showVcenterFilter) {
@@ -822,9 +832,12 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     if (!assessment) {
       return "-";
     }
-    const ms = getAssessmentImportedMs(assessment);
+    if (!assessmentSummary) {
+      return "-";
+    }
+    const ms = getAssessmentImportedMs(assessmentSummary);
     return ms !== undefined ? formatAssessmentDateTime(ms) : "-";
-  }, [assessment]);
+  }, [assessment, assessmentSummary]);
 
   // ---- Missing metrics detection -------------------------------------------
   // Uses the scoped (cluster-level) data that the Dashboard actually renders,
@@ -906,7 +919,7 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
 
     assessment,
     source,
-    isInitialLoading: fetchState.loading && !assessment,
+    isInitialLoading: fetchState.loading && (!id || !assessment),
     isReportInventoryLoading: useV2ReportInventory && inventoryLoading,
 
     clusterView,
@@ -936,7 +949,6 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     infra,
     vms,
     clusters,
-    latestSnapshot,
     dataCollectedText,
     importedToConsoleText,
     clusterCount: reportSummaryClusterCount,

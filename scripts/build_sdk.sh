@@ -42,7 +42,7 @@ fi
 
 # Generate the SDK using OpenAPI Generator
 echo "📦 Generating TypeScript client..."
-npx openapi-generator-cli generate \
+npx @openapitools/openapi-generator-cli generate \
   -i "$OPENAPI_SPEC" \
   -g typescript-fetch \
   -o "$SDK_OUTPUT_DIR" \

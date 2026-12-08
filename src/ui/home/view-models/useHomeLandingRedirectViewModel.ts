@@ -1,9 +1,9 @@
 import { useInjection } from "@openshift-migration-advisor/ioc";
+import type { AssessmentV2Summary } from "@openshift-migration-advisor/planner-sdk";
 import { useAsyncFn, useMount } from "react-use";
 
 import { Symbols } from "../../../config/Dependencies";
 import type { IAssessmentsStore } from "../../../data/stores/interfaces/IAssessmentsStore";
-import type { AssessmentModel } from "../../../models/AssessmentModel";
 import { routes } from "../../../routing/Routes";
 import { isUploadedFileSourceType } from "../../assessment/helpers/assessmentSource";
 
@@ -14,14 +14,14 @@ export interface HomeLandingRedirectViewModel {
   retry: () => void;
 }
 
-const getCreatedAtTime = (assessment: AssessmentModel): number => {
+const getCreatedAtTime = (assessment: AssessmentV2Summary): number => {
   if (!assessment.createdAt) return Number.NEGATIVE_INFINITY;
 
   const timestamp = new Date(assessment.createdAt).getTime();
   return Number.isNaN(timestamp) ? Number.NEGATIVE_INFINITY : timestamp;
 };
 
-const getLandingDestination = (assessments: AssessmentModel[]): string => {
+const getLandingDestination = (assessments: AssessmentV2Summary[]): string => {
   if (assessments.length === 0) return routes.assessmentEmpty;
 
   // Keep the first assessment when timestamps are equal or unavailable, so the

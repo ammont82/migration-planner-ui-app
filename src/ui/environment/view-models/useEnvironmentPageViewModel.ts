@@ -1,4 +1,5 @@
 import { useInjection } from "@openshift-migration-advisor/ioc";
+import type { AssessmentV2Summary } from "@openshift-migration-advisor/planner-sdk";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { useAsyncFn, useMount, useUnmount } from "react-use";
 
@@ -12,7 +13,6 @@ import type {
 } from "../../../data/stores/SourcesStore";
 import { parseApiError } from "../../../lib/common/ErrorParser";
 import { DEFAULT_POLLING_DELAY } from "../../../lib/mvvm/PollableStore";
-import type { AssessmentModel } from "../../../models/AssessmentModel";
 import type { SourceModel } from "../../../models/SourceModel";
 
 // ---------------------------------------------------------------------------
@@ -22,7 +22,7 @@ import type { SourceModel } from "../../../models/SourceModel";
 export interface EnvironmentPageViewModel {
   // Data (reactive from stores)
   sources: SourceModel[];
-  assessments: AssessmentModel[];
+  assessments: AssessmentV2Summary[];
 
   // Source selection
   sourceSelected: SourceModel | null;
@@ -67,8 +67,8 @@ export interface EnvironmentPageViewModel {
   fetchAgentImageDownloadUrl: (sourceId: string) => Promise<string>;
 
   // Assessments
-  getAssessmentsForSource: (sourceId: string) => AssessmentModel[];
-  listAssessments: () => Promise<AssessmentModel[]>;
+  getAssessmentsForSource: (sourceId: string) => AssessmentV2Summary[];
+  listAssessments: () => Promise<AssessmentV2Summary[]>;
   isLoadingAssessments: boolean;
   shareAssessment: (id: string) => Promise<void>;
   unshareAssessment: (id: string) => Promise<void>;
@@ -101,7 +101,7 @@ export interface EnvironmentPageViewModel {
 // ---------------------------------------------------------------------------
 
 const EMPTY_SOURCES: SourceModel[] = [];
-const EMPTY_ASSESSMENTS: AssessmentModel[] = [];
+const EMPTY_ASSESSMENTS: AssessmentV2Summary[] = [];
 
 // ---------------------------------------------------------------------------
 // Hook implementation
@@ -129,7 +129,7 @@ export const useEnvironmentPageViewModel = (): EnvironmentPageViewModel => {
     ) ?? EMPTY_ASSESSMENTS;
 
   const getAssessmentsForSource = useCallback(
-    (sourceId: string): AssessmentModel[] =>
+    (sourceId: string): AssessmentV2Summary[] =>
       assessments.filter((assessment) => assessment.sourceId === sourceId),
     [assessments],
   );
