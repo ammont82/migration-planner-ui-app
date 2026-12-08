@@ -21,6 +21,7 @@ export const FIELD_LABELS = {
   activeEnvironments: "Active environments",
   subscriptionLevel: "VMware subscription level",
   vmEncryption: "VM encryption",
+  vmEncryptionPolicy: "VM encryption policy",
   siteRecoveryManager: "Site Recovery Manager",
   nsxFeatures: "NSX features",
   ariaOpsFeatures: "Aria Operations features",

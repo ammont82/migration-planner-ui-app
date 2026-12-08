@@ -126,6 +126,26 @@ describe("ManualEnvironmentWizardPage", () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the VM encryption policy only while VM encryption is enabled", async () => {
+    const user = userEvent.setup();
+    render(<ManualEnvironmentWizardPage />);
+
+    await user.click(screen.getByRole("button", { name: "vSphere core" }));
+    expect(
+      screen.queryByLabelText("VM encryption policy"),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("radio", { name: "Yes" })[0]);
+    const policy = screen.getByLabelText("VM encryption policy");
+    await user.type(policy, "restrict-to-cluster");
+    expect(policy).toHaveValue("restrict-to-cluster");
+
+    await user.click(screen.getAllByRole("radio", { name: "No" })[0]);
+    expect(
+      screen.queryByLabelText("VM encryption policy"),
+    ).not.toBeInTheDocument();
+  });
+
   it("checks the options already chosen in a multi-select", async () => {
     formDefaultValues = {
       ...createEmptyManualEnvironmentForm(),

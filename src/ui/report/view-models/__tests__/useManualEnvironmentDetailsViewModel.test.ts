@@ -52,7 +52,10 @@ describe("useManualEnvironmentDetailsViewModel", () => {
 
     expect(result.current.summary.vmware[0].value).toBe("On-premises");
     expect(result.current.summary.vsphere[0].value).toBe("Yes");
-    expect(result.current.summary.vsphere[1].value).toBe("No");
+    expect(result.current.summary.vsphere[1].label).toBe(
+      "VM encryption policy",
+    );
+    expect(result.current.summary.vsphere[2].value).toBe("No");
   });
 
   it("surfaces load errors", async () => {

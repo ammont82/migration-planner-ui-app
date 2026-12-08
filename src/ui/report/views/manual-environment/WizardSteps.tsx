@@ -1,7 +1,10 @@
-import { FormFieldHelperText } from "@openshift-migration-advisor/shared-components";
+import {
+  FormFieldHelperText,
+  TextInputFormGroup,
+} from "@openshift-migration-advisor/shared-components";
 import { FormGroup, Stack, StackItem, TextInput } from "@patternfly/react-core";
 import React from "react";
-import { Controller, useFormContext } from "react-hook-form";
+import { Controller, useFormContext, useWatch } from "react-hook-form";
 
 import {
   ACTIVE_ENVIRONMENT_OPTIONS,
@@ -151,6 +154,10 @@ VmwareEnvironmentStep.displayName = "VmwareEnvironmentStep";
 
 export const VsphereCoreStep: React.FC = () => {
   const { control } = useFormContext<ManualEnvironmentFormValues>();
+  const vmEncryptionEnabled = useWatch({
+    control,
+    name: "vmEncryptionEnabled",
+  });
 
   return (
     <Stack hasGutter className={wizardFields}>
@@ -168,6 +175,16 @@ export const VsphereCoreStep: React.FC = () => {
           )}
         />
       </StackItem>
+      {vmEncryptionEnabled && (
+        <StackItem>
+          <TextInputFormGroup
+            className={fullWidthField}
+            id="vm-encryption-policy"
+            name="vmEncryptionPolicy"
+            label={FIELD_LABELS.vmEncryptionPolicy}
+          />
+        </StackItem>
+      )}
       <StackItem>
         <Controller
           control={control}

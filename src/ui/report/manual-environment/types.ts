@@ -24,10 +24,7 @@ export interface ManualEnvironmentFormValues {
   subscriptionLevels: VMwareSubscriptionInputLevelEnum[];
   vmEncryptionEnabled: boolean;
   srmEnabled: boolean;
-  /**
-   * Kept so a save does not wipe a policy already stored by the API.
-   * The wizard does not show this field.
-   */
+  /** Shown in the wizard only while VM encryption is enabled. */
   vmEncryptionPolicy: string;
   nsxFeatures: NsxInputFeaturesEnum[];
   ariaOpsFeatures: AriaOpsInputFeaturesEnum[];

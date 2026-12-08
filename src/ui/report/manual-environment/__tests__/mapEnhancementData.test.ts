@@ -53,6 +53,17 @@ describe("mapEnhancementData", () => {
     });
   });
 
+  it("drops the encryption policy when encryption is disabled", () => {
+    const form = createEmptyManualEnvironmentForm();
+    form.vmEncryptionEnabled = false;
+    form.vmEncryptionPolicy = "restrict-to-cluster";
+
+    expect(toEnhancementDataRequest(form).vsphereCore).toEqual({
+      vmEncryptionEnabled: false,
+      srmEnabled: false,
+    });
+  });
+
   it("round-trips stored enhancement data into the form", () => {
     const form = createEmptyManualEnvironmentForm();
     form.deployedEnvironment =

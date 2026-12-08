@@ -149,7 +149,7 @@ export const toEnhancementDataRequest = (
     srmEnabled: form.srmEnabled,
   };
   const policy = form.vmEncryptionPolicy.trim();
-  if (policy) {
+  if (form.vmEncryptionEnabled && policy) {
     vsphereCore.vmEncryptionPolicy = policy;
   }
   data.vsphereCore = vsphereCore;
@@ -307,6 +307,14 @@ export const buildManualEnvironmentSummary = (
       FIELD_LABELS.vmEncryption,
       formatBoolean(data?.vsphereCore?.vmEncryptionEnabled),
     ),
+    ...(data?.vsphereCore?.vmEncryptionEnabled
+      ? [
+          field(
+            FIELD_LABELS.vmEncryptionPolicy,
+            formatText(data.vsphereCore.vmEncryptionPolicy),
+          ),
+        ]
+      : []),
     field(
       FIELD_LABELS.siteRecoveryManager,
       formatBoolean(data?.vsphereCore?.srmEnabled),
