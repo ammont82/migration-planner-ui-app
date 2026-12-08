@@ -7,7 +7,6 @@ import type {
 import React, { useCallback, useMemo, useState } from "react";
 
 import { ALL_CLUSTERS_ID } from "../helpers/clusterViewModel";
-import { extractScopedInventoryData } from "../helpers/groupInventoryFilter";
 import {
   ALL_VMS_GROUP_ID,
   buildGroupViewModel,
@@ -107,10 +106,16 @@ export function useExampleReportViewModel(): ExampleReportVM {
     onGroupChange: resetClusterSelection,
   });
 
-  const { infra, vms, clusters, vcenterId, vcenterVersion } = useMemo(
-    () => extractScopedInventoryData(activeInventory, {}),
-    [activeInventory],
-  );
+  const { infra, vms, clusters, vcenterId, vcenterVersion } = useMemo(() => {
+    const inventory = activeInventory;
+    return {
+      infra: inventory?.infra || inventory?.vcenter?.infra,
+      vms: inventory?.vms || inventory?.vcenter?.vms,
+      clusters: inventory?.clusters,
+      vcenterId: inventory?.vcenterId || inventory?.vcenter?.id,
+      vcenterVersion: inventory?.vcenterVersion,
+    };
+  }, [activeInventory]);
 
   const selectedClusterId = useMemo(
     () => userSelectedClusterId ?? ALL_CLUSTERS_ID,

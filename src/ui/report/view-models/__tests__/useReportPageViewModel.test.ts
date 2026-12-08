@@ -1,8 +1,11 @@
 import type {
-  Assessment,
+  AssessmentSubsetInventory,
+  AssessmentV2,
+  AssessmentV2Summary,
   Host,
   Infra,
   InventoryData,
+  InventoryV2,
   Source,
   VMResourceBreakdown,
   VMs,
@@ -17,6 +20,12 @@ import {
   createSourceModel,
   type SourceModel,
 } from "../../../../models/SourceModel";
+import type { SnapshotLike } from "../../../../services/html-export/types";
+import {
+  makeAssessmentV2,
+  makeAssessmentV2Summary,
+  makeInventoryV2,
+} from "../../../../test-utils/assessmentApiFixtures";
 import { ALL_CLUSTERS_ID } from "../../helpers/clusterViewModel";
 import { ALL_VMS_GROUP_ID } from "../../helpers/groupViewModel";
 import { mockClusterRequirementsResponse } from "../../views/cluster-sizer/__tests__/mocks/ClusterRequirementsResponse.mock";
@@ -70,7 +79,10 @@ vi.mock("react-use", () => ({
 // Mock DI
 const mockAssessmentsStore = {
   subscribe: vi.fn(() => () => {}),
-  getSnapshot: vi.fn((): Assessment[] => []),
+  getSnapshot: vi.fn((): AssessmentV2Summary[] => []),
+  getDetailsSnapshot: vi.fn(
+    () => assessmentDetailsSnapshot as ReadonlyMap<string, AssessmentV2>,
+  ),
   list: vi.fn().mockResolvedValue([]),
   get: vi.fn().mockResolvedValue(undefined),
   getVcenter: vi.fn().mockResolvedValue({
@@ -87,6 +99,13 @@ const mockAssessmentsStore = {
   getById: vi.fn(),
   startPolling: vi.fn(),
   stopPolling: vi.fn(),
+};
+
+const assessmentDetailsSnapshot = {
+  get: (id: string): AssessmentV2 | undefined =>
+    mockAssessmentsStore
+      .getSnapshot()
+      .find((assessment) => assessment.id === id) as AssessmentV2 | undefined,
 };
 
 const mockSourcesStore = {
@@ -171,10 +190,12 @@ const createVMs = (total: number): VMs => ({
   distributionByMemoryTier: {},
 });
 
+type AssessmentFixture = AssessmentV2 & AssessmentV2Summary;
+
 const createAssessment = (
   id: string,
   clusterData?: { [key: string]: InventoryData },
-): Assessment => {
+): AssessmentFixture => {
   const aggregateInfra = clusterData
     ? Object.values(clusterData).reduce(
         (acc, cluster) => {
@@ -200,25 +221,91 @@ const createAssessment = (
       }, createVMs(0))
     : createVMs(10);
 
+  const name = `Assessment ${id}`;
   return {
-    id,
-    name: `Assessment ${id}`,
-    sourceId: "source-1",
-    sourceType: "vcenter" as unknown as Assessment["sourceType"],
-    createdAt: new Date(),
-    snapshots: [
-      {
-        createdAt: new Date(),
-        inventory: {
-          vcenterId: "vcenter-1",
+    ...makeAssessmentV2Summary({
+      id,
+      name,
+      sourceId: "source-1",
+      sourceType: "source",
+      createdAt: new Date(),
+    }),
+    ...makeAssessmentV2({
+      id,
+      name,
+      sourceType: "source",
+      data: makeInventoryV2({
+        id: "vcenter-1",
+        data: {
+          infra: aggregateInfra,
+          vms: aggregateVms,
           clusters: clusterData ?? {},
-          vcenter: {
-            infra: aggregateInfra,
-            vms: aggregateVms,
-          },
-        },
-      },
-    ],
+        } as unknown as InventoryData,
+      }),
+    }),
+  };
+};
+
+const inventoryV2FromReportShape = (
+  inventory: SnapshotLike["inventory"] | undefined,
+  fallbackId: string,
+): InventoryV2 | undefined => {
+  if (!inventory) {
+    return undefined;
+  }
+  const raw = inventory as unknown as InventoryV2 & {
+    vcenterId?: string;
+    infra?: Infra;
+    vms?: VMs;
+    vcenter?: { id?: string; infra?: Infra; vms?: VMs };
+    clusters?: Record<string, InventoryData>;
+  };
+  if (raw.data) {
+    return raw;
+  }
+  return makeInventoryV2({
+    id: raw.vcenterId ?? raw.vcenter?.id ?? fallbackId,
+    vcenterVersion: raw.vcenterVersion,
+    data: {
+      infra: raw.vcenter?.infra ?? raw.infra ?? createInfra(0),
+      vms: raw.vcenter?.vms ?? raw.vms ?? createVMs(0),
+      clusters: raw.clusters ?? {},
+    } as unknown as InventoryData,
+  });
+};
+
+type ReportSnapshotLike = Omit<SnapshotLike, "subsetInventories"> & {
+  subsetInventories?: Array<
+    Omit<AssessmentSubsetInventory, "inventory"> & {
+      inventory: NonNullable<SnapshotLike["inventory"]>;
+    }
+  > | null;
+};
+
+const assignSnapshots = (
+  assessment: AssessmentFixture,
+  snapshots: ReportSnapshotLike[],
+  extra: Partial<AssessmentV2> & Partial<AssessmentV2Summary> = {},
+): AssessmentFixture => {
+  const latest = snapshots[0];
+  const groupsInventories = latest?.subsetInventories?.map((subset) => ({
+    ...subset,
+    inventory:
+      inventoryV2FromReportShape(subset.inventory, subset.vcenterId) ??
+      makeInventoryV2({ id: subset.vcenterId }),
+  }));
+
+  return {
+    ...assessment,
+    ...extra,
+    sourceId: extra.sourceId ?? assessment.sourceId,
+    createdAt: extra.createdAt ?? assessment.createdAt,
+    data:
+      extra.data ??
+      inventoryV2FromReportShape(latest?.inventory, "vcenter-1") ??
+      assessment.data,
+    groupsInventories: extra.groupsInventories ?? groupsInventories,
+    vcenters: extra.vcenters ?? assessment.vcenters,
   };
 };
 
@@ -286,13 +373,13 @@ describe("useReportPageViewModel", () => {
   });
 
   it("always fetches assessment by ID and sources on mount", () => {
-    const assessment = createAssessment("assessment-1", {
+    let assessment = createAssessment("assessment-1", {
       "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(5) },
     });
-    assessment.snapshots = [
+    assessment = assignSnapshots(assessment, [
       {
         createdAt: new Date(),
-        inventory: assessment.snapshots?.[0]?.inventory ?? {
+        inventory: assessment.data ?? {
           vcenterId: "vcenter-1",
           clusters: {},
         },
@@ -303,14 +390,14 @@ describe("useReportPageViewModel", () => {
             vcenterId: "vcenter-1",
             vmsCount: 5,
             createdAt: new Date(),
-            inventory: assessment.snapshots?.[0]?.inventory ?? {
+            inventory: assessment.data ?? {
               vcenterId: "vcenter-1",
               clusters: {},
             },
           },
         ],
       },
-    ];
+    ]);
     mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
     mockAssessmentsStore.getById.mockReturnValue(assessment);
 
@@ -540,12 +627,12 @@ describe("useReportPageViewModel", () => {
       const assessment = createAssessment("assessment-1", {
         "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(5) },
       });
-      const snapshot = assessment.snapshots?.[0];
-      if (snapshot?.inventory?.vcenter) {
-        snapshot.inventory.vcenter = {
-          infra: createInfra(0, 0),
-          vms: createVMs(0),
-        };
+      const inventoryData = assessment.data?.data as
+        | (InventoryData & { clusters?: Record<string, InventoryData> })
+        | undefined;
+      if (inventoryData) {
+        inventoryData.infra = createInfra(0, 0);
+        inventoryData.vms = createVMs(0);
       }
       mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
 
@@ -571,13 +658,13 @@ describe("useReportPageViewModel", () => {
     });
 
     it("appends the selected group name to the export title", () => {
-      const assessment = createAssessment("assessment-1", {
+      let assessment = createAssessment("assessment-1", {
         "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(10) },
       });
-      assessment.snapshots = [
+      assessment = assignSnapshots(assessment, [
         {
           createdAt: new Date(),
-          inventory: assessment.snapshots?.[0]?.inventory ?? {
+          inventory: assessment.data ?? {
             vcenterId: "vcenter-1",
             clusters: {},
           },
@@ -604,7 +691,7 @@ describe("useReportPageViewModel", () => {
             },
           ],
         },
-      ];
+      ]);
       mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
 
       const { result } = renderHook(() => useReportPageViewModel());
@@ -918,13 +1005,13 @@ describe("useReportPageViewModel", () => {
     });
 
     it("clears the recommendation tool when group selection resets the cluster", () => {
-      const assessment = createAssessment("assessment-1", {
+      let assessment = createAssessment("assessment-1", {
         "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(10) },
       });
-      assessment.snapshots = [
+      assessment = assignSnapshots(assessment, [
         {
           createdAt: new Date(),
-          inventory: assessment.snapshots?.[0]?.inventory ?? {
+          inventory: assessment.data ?? {
             vcenterId: "vcenter-1",
             clusters: {},
           },
@@ -951,7 +1038,7 @@ describe("useReportPageViewModel", () => {
             },
           ],
         },
-      ];
+      ]);
       mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
 
       const { result } = renderHook(() => useReportPageViewModel());
@@ -1003,14 +1090,14 @@ describe("useReportPageViewModel", () => {
     });
 
     it("allows cluster selection when only the viewing group filter is shown", () => {
-      const assessment = createAssessment("assessment-1", {
+      let assessment = createAssessment("assessment-1", {
         "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(5) },
         "Cluster-B": { infra: createInfra(3, 3), vms: createVMs(7) },
       });
-      assessment.snapshots = [
+      assessment = assignSnapshots(assessment, [
         {
           createdAt: new Date(),
-          inventory: assessment.snapshots?.[0]?.inventory ?? {
+          inventory: assessment.data ?? {
             vcenterId: "vcenter-1",
             clusters: {},
           },
@@ -1037,7 +1124,7 @@ describe("useReportPageViewModel", () => {
             },
           ],
         },
-      ];
+      ]);
       mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
 
       const { result } = renderHook(() => useReportPageViewModel());
@@ -1064,13 +1151,13 @@ describe("useReportPageViewModel", () => {
     });
 
     it("shows group options from subset inventories and scopes dashboard data", () => {
-      const assessment = createAssessment("assessment-1", {
+      let assessment = createAssessment("assessment-1", {
         "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(10) },
       });
-      assessment.snapshots = [
+      assessment = assignSnapshots(assessment, [
         {
           createdAt: new Date(),
-          inventory: assessment.snapshots?.[0]?.inventory ?? {
+          inventory: assessment.data ?? {
             vcenterId: "vcenter-1",
             clusters: {},
           },
@@ -1097,7 +1184,7 @@ describe("useReportPageViewModel", () => {
             },
           ],
         },
-      ];
+      ]);
       mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
 
       const { result } = renderHook(() => useReportPageViewModel());
@@ -1116,15 +1203,42 @@ describe("useReportPageViewModel", () => {
       expect(result.current.reportSummaryVms?.total).toBe(10);
     });
 
-    it("shows vCenter filter for multi-vCenter RVTools assessments", () => {
-      const assessment = createAssessment("assessment-1", {
+    it("shows vCenter filter for multi-vCenter RVTools assessments (v2 vcenters only)", () => {
+      let assessment = createAssessment("assessment-1", {
         "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(10) },
       });
       assessment.sourceType = "rvtools";
-      assessment.snapshots = [
+      (assessment as { vcenters?: { id: string }[] }).vcenters = [
+        { id: "vcenter-1" },
+        { id: "vcenter-2" },
+      ];
+      assessment = assignSnapshots(assessment, [
         {
           createdAt: new Date(),
-          inventory: assessment.snapshots?.[0]?.inventory ?? {
+          inventory: assessment.data ?? {
+            vcenterId: "aggregate",
+            clusters: {},
+          },
+        },
+      ]);
+      mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
+
+      const { result } = renderHook(() => useReportPageViewModel());
+      expect(result.current.vcenterFilterView.showGroupFilter).toBe(true);
+      expect(
+        result.current.vcenterFilterView.groupOptions.length,
+      ).toBeGreaterThan(1);
+    });
+
+    it("shows vCenter filter for multi-vCenter RVTools assessments", () => {
+      let assessment = createAssessment("assessment-1", {
+        "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(10) },
+      });
+      assessment.sourceType = "rvtools";
+      assessment = assignSnapshots(assessment, [
+        {
+          createdAt: new Date(),
+          inventory: assessment.data ?? {
             vcenterId: "vcenter-1",
             clusters: {},
           },
@@ -1135,7 +1249,7 @@ describe("useReportPageViewModel", () => {
               vcenterId: "vcenter-1",
               vmsCount: 10,
               createdAt: new Date(),
-              inventory: assessment.snapshots?.[0]?.inventory,
+              inventory: assessment.data,
             },
             {
               id: "group-2",
@@ -1143,11 +1257,11 @@ describe("useReportPageViewModel", () => {
               vcenterId: "vcenter-2",
               vmsCount: 5,
               createdAt: new Date(),
-              inventory: assessment.snapshots?.[0]?.inventory,
+              inventory: assessment.data,
             },
           ],
         },
-      ];
+      ]);
       mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
 
       const { result } = renderHook(() => useReportPageViewModel());
@@ -1158,14 +1272,14 @@ describe("useReportPageViewModel", () => {
     });
 
     it("hides vCenter filter for single-vCenter RVTools assessments", () => {
-      const assessment = createAssessment("assessment-1", {
+      let assessment = createAssessment("assessment-1", {
         "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(10) },
       });
       assessment.sourceType = "rvtools";
-      assessment.snapshots = [
+      assessment = assignSnapshots(assessment, [
         {
           createdAt: new Date(),
-          inventory: assessment.snapshots?.[0]?.inventory ?? {
+          inventory: assessment.data ?? {
             vcenterId: "vcenter-1",
             clusters: {},
           },
@@ -1176,11 +1290,11 @@ describe("useReportPageViewModel", () => {
               vcenterId: "vcenter-1",
               vmsCount: 10,
               createdAt: new Date(),
-              inventory: assessment.snapshots?.[0]?.inventory,
+              inventory: assessment.data,
             },
           ],
         },
-      ];
+      ]);
       mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
 
       const { result } = renderHook(() => useReportPageViewModel());
@@ -1222,9 +1336,9 @@ describe("useReportPageViewModel", () => {
 
   describe("RVTools v2 inventory scope", () => {
     it("loads vCenter inventory from the v2 API when a single vCenter exists", async () => {
-      const assessment = createAssessment("assessment-1");
+      let assessment = createAssessment("assessment-1");
       assessment.sourceType = "rvtools";
-      assessment.snapshots = [
+      assessment = assignSnapshots(assessment, [
         {
           createdAt: new Date(),
           inventory: {
@@ -1249,7 +1363,7 @@ describe("useReportPageViewModel", () => {
             },
           ],
         },
-      ];
+      ]);
       mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
       mockAssessmentsStore.getVcenter.mockResolvedValue({
         data: {
@@ -1275,9 +1389,9 @@ describe("useReportPageViewModel", () => {
     });
 
     it("loads vCenter inventory from the v2 API when a vCenter is selected", async () => {
-      const assessment = createAssessment("assessment-1");
+      let assessment = createAssessment("assessment-1");
       assessment.sourceType = "rvtools";
-      assessment.snapshots = [
+      assessment = assignSnapshots(assessment, [
         {
           createdAt: new Date(),
           inventory: {
@@ -1313,7 +1427,7 @@ describe("useReportPageViewModel", () => {
             },
           ],
         },
-      ];
+      ]);
       mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
       mockAssessmentsStore.getVcenter.mockResolvedValue({
         data: {
@@ -1344,9 +1458,9 @@ describe("useReportPageViewModel", () => {
     });
 
     it("enables export when vCenter API omits hosts but scoped subset snapshot has cluster inventory", async () => {
-      const assessment = createAssessment("assessment-1");
+      let assessment = createAssessment("assessment-1");
       assessment.sourceType = "rvtools";
-      assessment.snapshots = [
+      assessment = assignSnapshots(assessment, [
         {
           createdAt: new Date(),
           inventory: {
@@ -1387,7 +1501,7 @@ describe("useReportPageViewModel", () => {
             },
           ],
         },
-      ];
+      ]);
       mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
       mockAssessmentsStore.getVcenter.mockResolvedValue({
         data: {
@@ -1414,9 +1528,9 @@ describe("useReportPageViewModel", () => {
     });
 
     it("enables export on aggregate cluster view when snapshot has cluster host inventory", async () => {
-      const assessment = createAssessment("assessment-1");
+      let assessment = createAssessment("assessment-1");
       assessment.sourceType = "rvtools";
-      assessment.snapshots = [
+      assessment = assignSnapshots(assessment, [
         {
           createdAt: new Date(),
           inventory: {
@@ -1459,7 +1573,7 @@ describe("useReportPageViewModel", () => {
             },
           ],
         },
-      ];
+      ]);
       mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
       mockAssessmentsStore.getVcenter.mockResolvedValue({
         data: {

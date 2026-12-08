@@ -5,7 +5,7 @@ import { useAssessmentsScreenViewModel } from "../view-models/useAssessmentsScre
 import { AssessmentsPage } from "./AssessmentsPage";
 
 export const AssessmentsScreen: React.FC = () => {
-  const { assessments, isLoading, hasInitialLoad } =
+  const { assessments, assessmentDetails, isLoading, hasInitialLoad } =
     useAssessmentsScreenViewModel();
 
   // Show spinner if loading or if no initial load
@@ -14,7 +14,12 @@ export const AssessmentsScreen: React.FC = () => {
   }
 
   // Always show assessment component
-  return <AssessmentsPage assessments={assessments} />;
+  return (
+    <AssessmentsPage
+      assessments={assessments}
+      assessmentDetails={assessmentDetails}
+    />
+  );
 };
 
 AssessmentsScreen.displayName = "AssessmentsScreen";

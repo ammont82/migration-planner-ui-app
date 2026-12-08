@@ -1,11 +1,15 @@
+import type {
+  AssessmentV2,
+  AssessmentV2Summary,
+} from "@openshift-migration-advisor/planner-sdk";
 import React, { useMemo } from "react";
 
 import { matchesTimestampFilterQuery } from "../../../lib/common/Time";
-import type { AssessmentModel } from "../../../models/AssessmentModel";
 import {
   getAssessmentDataCollectedMs,
   getAssessmentImportedMs,
 } from "../../../models/assessmentTimestamps";
+import { formatAssessmentOwner } from "../helpers/assessmentOwner";
 import { getAssessmentSourceLabel } from "../helpers/assessmentSource";
 import {
   AssessmentsTable,
@@ -16,8 +20,13 @@ import {
   type SortableColumn,
 } from "./AssessmentsTable";
 
+const DEFAULT_ASSESSMENT_PERMISSIONS: NonNullable<
+  AssessmentV2Summary["permissions"]
+> = ["read", "share", "delete"];
+
 type AssessmentsListProps = {
-  assessments: AssessmentModel[];
+  assessments: AssessmentV2Summary[];
+  assessmentDetails: ReadonlyMap<string, AssessmentV2>;
   nameFilter?: string;
   filterBy?: string;
   filterValue?: string;
@@ -38,6 +47,7 @@ type AssessmentsListProps = {
 
 export const AssessmentsList: React.FC<AssessmentsListProps> = ({
   assessments,
+  assessmentDetails,
   nameFilter = "",
   filterBy = "Filter",
   filterValue = "",
@@ -58,18 +68,17 @@ export const AssessmentsList: React.FC<AssessmentsListProps> = ({
       const sourceType = assessment.sourceType || "Unknown";
       const source = getAssessmentSourceLabel(sourceType);
       const sourceId = assessment.sourceId;
-      const permissions = Array.isArray(assessment.permissions)
+      const permissions = assessment.permissions?.length
         ? assessment.permissions
-        : [];
+        : DEFAULT_ASSESSMENT_PERMISSIONS;
       const isShared = assessment.sharing?.isShared || false;
       const sharedBy = assessment.sharing?.sharedBy || null;
 
-      // Use pre-computed model properties
-      const snapshotData = assessment.latestSnapshot;
-      const ownerFullName = assessment.ownerFullName;
-      const hasData = assessment.hasUsefulData;
+      const ownerFullName = formatAssessmentOwner(assessment);
 
-      const dataCollectedMs = getAssessmentDataCollectedMs(assessment);
+      const dataCollectedMs = getAssessmentDataCollectedMs(
+        assessmentDetails.get(id),
+      );
       const importedMs = getAssessmentImportedMs(assessment);
 
       return {
@@ -82,11 +91,10 @@ export const AssessmentsList: React.FC<AssessmentsListProps> = ({
         dataCollectedMs,
         importedMs,
         owner: ownerFullName,
-        hosts: snapshotData.hosts,
-        vms: snapshotData.vms,
-        networks: snapshotData.networks,
-        datastores: snapshotData.datastores,
-        hasData,
+        hosts: assessment.hostsCount ?? "-",
+        vms: assessment.vmsCount ?? "-",
+        networks: assessment.networksCount ?? "-",
+        datastores: assessment.datastoresCount ?? "-",
         permissions,
         isShared,
         sharedBy,
@@ -233,6 +241,7 @@ export const AssessmentsList: React.FC<AssessmentsListProps> = ({
     return copy;
   }, [
     assessments,
+    assessmentDetails,
     nameFilter,
     filterBy,
     filterValue,

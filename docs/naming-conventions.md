@@ -11,11 +11,11 @@ These rules apply to **all new code** and should be enforced during code review.
 | View-model hooks   | **camelCase** (starting with `use`)      | `useAssessmentPageViewModel.ts`                      |
 | Stores             | **PascalCase**                           | `AssessmentsStore.ts`, `ReportStore.ts`              |
 | Store interfaces   | **PascalCase** (prefixed with `I`)       | `IAssessmentsStore.ts`                               |
-| Models & factories | **PascalCase**                           | `AssessmentModel.ts`, `SnapshotParser.ts`            |
+| Models & factories | **PascalCase**                           | `SourceModel.ts`                                     |
 | Services           | **PascalCase**                           | `PdfExportService.ts`, `HtmlTemplateBuilder.ts`      |
 | Context providers  | **PascalCase**                           | `EnvironmentPageContext.tsx`                         |
 | Config modules     | **PascalCase**                           | `Di.ts`, `Auth.ts`                                   |
-| Test files         | **Same case as source** + `.test` suffix | `SnapshotParser.test.ts`, `ClusterView.test.ts`      |
+| Test files         | **Same case as source** + `.test` suffix | `ClusterView.test.ts`                                |
 | Mock files         | **PascalCase** + `.mock` suffix          | `ClusterRequirementsRequest.mock.ts`, `Data.mock.ts` |
 
 ### All-lowercase reserved names

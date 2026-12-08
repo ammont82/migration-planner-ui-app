@@ -1,4 +1,5 @@
 import { css } from "@emotion/css";
+import type { AssessmentV2Summary } from "@openshift-migration-advisor/planner-sdk";
 import { EmptySearchResults } from "@openshift-migration-advisor/shared-components";
 import ColumnManagementModal, {
   type ColumnManagementModalColumn,
@@ -28,7 +29,6 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import useLocalStorage from "../../../hooks/useLocalStorage";
-import type { AssessmentModel } from "../../../models/AssessmentModel";
 import type { SourceModel } from "../../../models/SourceModel";
 import {
   getSourceDataCollectedMs,
@@ -147,7 +147,7 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
   );
   const [deleteTarget, setDeleteTarget] = useState<SourceModel | null>(null);
   const [selectedAssessment, setSelectedAssessment] =
-    useState<AssessmentModel | null>(null);
+    useState<AssessmentV2Summary | null>(null);
   const [isSharingModalOpen, setIsSharingModalOpen] = useState(false);
   const [isUnsharingModalOpen, setIsUnsharingModalOpen] = useState(false);
   const [isDeleteAssessmentModalOpen, setIsDeleteAssessmentModalOpen] =

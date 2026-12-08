@@ -1,4 +1,6 @@
 import type {
+  AssessmentV2,
+  AssessmentV2Summary,
   AssessmentVCenterV2,
   CalculateAssessmentClusterRequirementsRequest,
   CalculateMigrationComplexityRequest,
@@ -17,7 +19,6 @@ import type {
 } from "@openshift-migration-advisor/planner-sdk";
 
 import type { ExternalStore } from "../../../lib/mvvm/ExternalStore";
-import type { AssessmentModel } from "../../../models/AssessmentModel";
 import type {
   CalculateCostEstimationRequest,
   CostEstimationResponse,
@@ -32,17 +33,21 @@ type AssessmentUpdateForm = {
   name?: string;
 };
 
-export interface IAssessmentsStore extends ExternalStore<AssessmentModel[]> {
+export interface IAssessmentsStore extends ExternalStore<
+  AssessmentV2Summary[]
+> {
   /** Whether an unfiltered assessment list has been loaded successfully. */
   readonly hasLoaded: boolean;
   list(
     sourceId?: string,
     initOverrides?: RequestInit | InitOverrideFunction,
-  ): Promise<AssessmentModel[]>;
+  ): Promise<AssessmentV2Summary[]>;
   get(
     id: string,
     initOverrides?: RequestInit | InitOverrideFunction,
-  ): Promise<AssessmentModel>;
+  ): Promise<AssessmentV2>;
+  /** Reactive snapshot of detail responses, keyed by assessment ID. */
+  getDetailsSnapshot(): ReadonlyMap<string, AssessmentV2>;
   getVcenter(
     id: string,
     vid: string,
@@ -54,7 +59,7 @@ export interface IAssessmentsStore extends ExternalStore<AssessmentModel[]> {
     cid: string,
     initOverrides?: RequestInit | InitOverrideFunction,
   ): Promise<InventoryData>;
-  getById(id: string): AssessmentModel | undefined;
+  getById(id: string): AssessmentV2Summary | undefined;
   getEnhancementData(
     id: string,
     initOverrides?: RequestInit | InitOverrideFunction,
@@ -67,24 +72,24 @@ export interface IAssessmentsStore extends ExternalStore<AssessmentModel[]> {
   create(
     assessmentForm: AssessmentCreateForm,
     initOverrides?: RequestInit | InitOverrideFunction,
-  ): Promise<AssessmentModel>;
+  ): Promise<AssessmentV2>;
   update(
     id: string,
     assessmentUpdate: AssessmentUpdateForm,
     initOverrides?: RequestInit | InitOverrideFunction,
-  ): Promise<AssessmentModel>;
+  ): Promise<AssessmentV2>;
   remove(
     id: string,
     initOverrides?: RequestInit | InitOverrideFunction,
-  ): Promise<AssessmentModel>;
+  ): Promise<AssessmentV2Summary>;
   share(
     id: string,
     initOverrides?: RequestInit | InitOverrideFunction,
-  ): Promise<AssessmentModel>;
+  ): Promise<AssessmentV2Summary>;
   unshare(
     id: string,
     initOverrides?: RequestInit | InitOverrideFunction,
-  ): Promise<AssessmentModel>;
+  ): Promise<AssessmentV2Summary>;
   calculateAssessmentClusterRequirements(
     requestParameters: CalculateAssessmentClusterRequirementsRequest,
     initOverrides?: RequestInit | InitOverrideFunction,

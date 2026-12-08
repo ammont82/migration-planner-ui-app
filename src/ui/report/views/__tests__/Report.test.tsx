@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom";
 
 import type {
+  AssessmentV2,
   Host,
   Infra,
   Source,
@@ -18,6 +19,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createSourceModel } from "../../../../models/SourceModel";
+import { makeAssessmentV2 } from "../../../../test-utils/assessmentApiFixtures";
 import type { ReportPageViewModel } from "../../view-models/useReportPageViewModel";
 import Report from "../Report";
 
@@ -26,6 +28,15 @@ import Report from "../Report";
 // ---------------------------------------------------------------------------
 
 let mockVm: ReportPageViewModel;
+
+const makeReportAssessment = (
+  sourceType: AssessmentV2["sourceType"] = "source",
+): AssessmentV2 =>
+  makeAssessmentV2({
+    id: "assessment-1",
+    name: "Assessment 1",
+    sourceType,
+  });
 
 vi.mock("../../view-models/useReportPageViewModel", () => ({
   useReportPageViewModel: () => mockVm,
@@ -242,7 +253,6 @@ function makeBaseVm(
     infra,
     vms,
     clusters,
-    latestSnapshot: {},
     dataCollectedText: "-",
     importedToConsoleText: "-",
     clusterCount: 0,
@@ -329,12 +339,7 @@ describe("Report", () => {
   describe("Report tabs", () => {
     it("renders Migration report and Migration recommendations tabs", async () => {
       mockVm = makeBaseVm({
-        assessment: {
-          id: "assessment-1",
-          name: "Assessment 1",
-          sourceId: "source-1",
-          sourceType: "vcenter",
-        },
+        assessment: makeReportAssessment(),
       });
 
       render(<Report />);
@@ -372,12 +377,7 @@ describe("Report", () => {
       });
 
       mockVm = makeBaseVm({
-        assessment: {
-          id: "assessment-1",
-          name: "Assessment 1",
-          sourceId: "source-1",
-          sourceType: "vcenter",
-        },
+        assessment: makeReportAssessment(),
         clusterView,
         selectedClusterId: ALL_CLUSTERS_ID,
         clusters: clusterData,
@@ -412,12 +412,7 @@ describe("Report", () => {
       });
 
       mockVm = makeBaseVm({
-        assessment: {
-          id: "assessment-1",
-          name: "Assessment 1",
-          sourceId: "source-1",
-          sourceType: "vcenter",
-        },
+        assessment: makeReportAssessment(),
         clusterView,
         selectedClusterId: ALL_CLUSTERS_ID,
         clusters: clusterData,
@@ -441,12 +436,7 @@ describe("Report", () => {
 
     it("shows manual environment details when that tab is selected", async () => {
       mockVm = makeBaseVm({
-        assessment: {
-          id: "assessment-1",
-          name: "Assessment 1",
-          sourceId: "source-1",
-          sourceType: "vcenter",
-        },
+        assessment: makeReportAssessment(),
         activeReportTab: "manual-details",
       });
 
@@ -472,12 +462,7 @@ describe("Report", () => {
       });
 
       mockVm = makeBaseVm({
-        assessment: {
-          id: "assessment-1",
-          name: "Assessment 1",
-          sourceId: "source-1",
-          sourceType: "vcenter",
-        },
+        assessment: makeReportAssessment(),
         clusterView,
         selectedClusterId: "Cluster A",
         clusters: clusterData,
@@ -519,12 +504,7 @@ describe("Report", () => {
       });
 
       mockVm = makeBaseVm({
-        assessment: {
-          id: "assessment-1",
-          name: "Assessment 1",
-          sourceId: "source-1",
-          sourceType: "vcenter",
-        },
+        assessment: makeReportAssessment(),
         clusterView,
         selectedClusterId: "Cluster A",
         clusters: clusterData,
@@ -566,11 +546,7 @@ describe("Report", () => {
       });
 
       mockVm = makeBaseVm({
-        assessment: {
-          id: "assessment-1",
-          name: "Assessment 1",
-          sourceId: "source-1",
-        },
+        assessment: makeReportAssessment(),
         clusterView,
         selectedClusterId: ALL_CLUSTERS_ID,
         clusters: clusterData,
@@ -601,11 +577,7 @@ describe("Report", () => {
       });
 
       mockVm = makeBaseVm({
-        assessment: {
-          id: "assessment-1",
-          name: "Assessment 1",
-          sourceId: "source-1",
-        },
+        assessment: makeReportAssessment(),
         clusterView,
         selectedClusterId: "Cluster A",
         clusters: clusterData,
@@ -643,11 +615,7 @@ describe("Report", () => {
       });
 
       mockVm = makeBaseVm({
-        assessment: {
-          id: "assessment-1",
-          name: "Assessment 1",
-          sourceId: "source-1",
-        },
+        assessment: makeReportAssessment(),
         clusterView,
         selectedClusterId: "Cluster A",
         clusters: clusterData,
@@ -677,12 +645,7 @@ describe("Report", () => {
   describe("RVTools file append", () => {
     it("shows a success alert after files are appended to the assessment", async () => {
       mockVm = makeBaseVm({
-        assessment: {
-          id: "assessment-1",
-          name: "Assessment 1",
-          sourceId: "source-1",
-          sourceType: "rvtools",
-        },
+        assessment: makeReportAssessment("rvtools"),
         canAppendRvtoolsFiles: true,
         rvtoolsAppendSuccessMessage:
           "RVTools files were added. Report metrics have been updated.",

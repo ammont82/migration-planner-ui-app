@@ -1,4 +1,8 @@
 import { css } from "@emotion/css";
+import type {
+  AssessmentV2,
+  AssessmentV2Summary,
+} from "@openshift-migration-advisor/planner-sdk";
 import ColumnManagementModal, {
   type ColumnManagementModalColumn,
 } from "@patternfly/react-component-groups/dist/dynamic/ColumnManagementModal";
@@ -14,7 +18,6 @@ import {
 import { RhUiColumnsIcon } from "@patternfly/react-icons";
 import React, { useMemo, useState } from "react";
 
-import type { AssessmentModel } from "../../../models/AssessmentModel";
 import {
   AttributeValueFilter,
   type AttributeValueFilterAttribute,
@@ -23,6 +26,7 @@ import {
 import { ConfirmationModal } from "../../core/components/ConfirmationModal";
 import CreateAssessmentDropdown from "../../core/components/CreateAssessmentDropdown";
 import { CreateDiscoveryAssessmentModal } from "../../environment/views/environment-modals";
+import { formatAssessmentOwner } from "../helpers/assessmentOwner";
 import { useAssessmentPageViewModel } from "../view-models/useAssessmentPageViewModel";
 import { useCreateRVToolsAssessmentViewModel } from "../view-models/useCreateRvtoolsAssessmentViewModel";
 import { CompareAssessmentMethodsTable } from "./assessment-empty/CompareAssessmentMethodsTable";
@@ -38,8 +42,11 @@ import CreateRvtoolsAssessmentModal from "./create-rvtools/CreateRvtoolsAssessme
 import UpdateAssessment from "./UpdateAssessment";
 
 type AssessmentsPageProps = {
-  assessments: AssessmentModel[];
+  assessments: AssessmentV2Summary[];
+  assessmentDetails?: ReadonlyMap<string, AssessmentV2>;
 };
+
+const EMPTY_ASSESSMENT_DETAILS: ReadonlyMap<string, AssessmentV2> = new Map();
 
 const tableContainerStyle = css`
   max-width: 100%;
@@ -48,6 +55,7 @@ const tableContainerStyle = css`
 
 export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
   assessments,
+  assessmentDetails = EMPTY_ASSESSMENT_DETAILS,
 }) => {
   const {
     sources = [],
@@ -107,13 +115,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
   const [isUnsharingModalOpen, setIsUnsharingModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [selectedAssessment, setSelectedAssessment] =
-    useState<AssessmentModel | null>(null);
-
-  const formatName = (name?: string): string | undefined =>
-    name
-      ?.split(" ")
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-      .join(" ");
+    useState<AssessmentV2Summary | null>(null);
 
   const owners = useMemo(
     () =>
@@ -121,13 +123,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
         new Set(
           (Array.isArray(assessments) ? assessments : [])
             .map((a) => {
-              const ownerFirstName = formatName(a.ownerFirstName);
-              const ownerLastName = formatName(a.ownerLastName);
-              const ownerFullName =
-                ownerFirstName && ownerLastName
-                  ? `${ownerFirstName} ${ownerLastName}`
-                  : ownerFirstName || ownerLastName || "";
-              return ownerFullName;
+              return formatAssessmentOwner(a);
             })
             .filter((name) => !!name && name.trim() !== ""),
         ),
@@ -331,6 +327,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
             <div className={tableContainerStyle}>
               <AssessmentsList
                 assessments={assessments}
+                assessmentDetails={assessmentDetails}
                 nameFilter={nameFilter}
                 sortBy={sortBy}
                 onSort={onSort}
@@ -376,7 +373,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
         onSubmit={(name) => {
           void handleConfirmUpdate(name);
         }}
-        name={(selectedAssessment as AssessmentModel)?.name || ""}
+        name={selectedAssessment?.name || ""}
       />
 
       <ConfirmationModal
@@ -392,7 +389,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
         confirmButtonText="Share"
       >
         Your partner will receive access to the{" "}
-        <b>{(selectedAssessment as AssessmentModel)?.name}</b> assessment.
+        <b>{selectedAssessment?.name}</b> assessment.
       </ConfirmationModal>
 
       <ConfirmationModal
@@ -408,8 +405,8 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
         primaryButtonVariant="danger"
         confirmButtonText="Unshare"
       >
-        Your partner will lose access to the{" "}
-        <b>{(selectedAssessment as AssessmentModel)?.name}</b> assessment.
+        Your partner will lose access to the <b>{selectedAssessment?.name}</b>{" "}
+        assessment.
       </ConfirmationModal>
 
       <ConfirmationModal
@@ -424,8 +421,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
         titleIconVariant="warning"
         primaryButtonVariant="danger"
       >
-        Are you sure you want to delete{" "}
-        <b>{(selectedAssessment as AssessmentModel)?.name}?</b>
+        Are you sure you want to delete <b>{selectedAssessment?.name}?</b>
       </ConfirmationModal>
 
       <ColumnManagementModal

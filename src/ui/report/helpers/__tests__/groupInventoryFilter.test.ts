@@ -6,9 +6,8 @@ import type {
 } from "@openshift-migration-advisor/planner-sdk";
 import { describe, expect, it } from "vitest";
 
-import type { SnapshotLike } from "../../../../services/html-export/types";
+import { makeInventoryV2 } from "../../../../test-utils/assessmentApiFixtures";
 import {
-  extractScopedInventoryData,
   resolveActiveInventory,
   resolveEffectiveGroupId,
 } from "../groupInventoryFilter";
@@ -103,82 +102,37 @@ describe("groupInventoryFilter", () => {
     });
 
     it("returns subset inventory when a group is selected", () => {
-      const subsetInventory = {
-        vcenterId: "vc-1",
-        clusters: {
-          "Cluster-A": {
-            infra: createInfra(2),
-            vms: createVMs(3),
-          },
-        },
-        vcenter: { infra: createInfra(2), vms: createVMs(3) },
-      };
-      const subsets = [
-        { id: "group-1", name: "G1", inventory: subsetInventory },
-      ] as never[];
-
-      expect(resolveActiveInventory("group-1", subsets, fullInventory)).toBe(
-        subsetInventory,
-      );
-    });
-  });
-
-  describe("extractScopedInventoryData", () => {
-    it("prefers active inventory fields over snapshot fallbacks", () => {
-      const activeInventory = {
+      const clusterA = {
         infra: createInfra(2),
         vms: createVMs(3),
-        clusters: {
-          "Cluster-A": {
+      };
+      const subsetInventoryV2 = makeInventoryV2({
+        id: "vc-1",
+        data: {
+          infra: createInfra(2),
+          vms: createVMs(3),
+          vcenter: clusterA,
+          clusters: { "Cluster-A": clusterA },
+        } as unknown as InventoryData,
+      });
+      const subsets = [
+        { id: "group-1", name: "G1", inventory: subsetInventoryV2 },
+      ] as never[];
+
+      expect(resolveActiveInventory("group-1", subsets, fullInventory)).toEqual(
+        {
+          vcenterId: "vc-1",
+          vcenterVersion: undefined,
+          vcenter: {
+            id: "vc-1",
             infra: createInfra(2),
             vms: createVMs(3),
           },
+          infra: createInfra(2),
+          vms: createVMs(3),
+          clusters: { "Cluster-A": clusterA },
         },
-      };
-      const latestSnapshot: SnapshotLike = {
-        infra: createInfra(99),
-        vms: createVMs(99),
-      };
-
-      const result = extractScopedInventoryData(
-        activeInventory,
-        latestSnapshot,
       );
-      expect(result.infra?.totalHosts).toBe(2);
-      expect(result.vms?.total).toBe(3);
-      expect(result.clusters).toEqual(activeInventory.clusters);
-      expect(result.vcenterId).toBeUndefined();
-      expect(result.vcenterVersion).toBeUndefined();
-    });
-
-    it("reads vCenter identity from the active inventory", () => {
-      const result = extractScopedInventoryData(
-        {
-          infra: createInfra(1),
-          vms: createVMs(1),
-          vcenterId: "vc-1",
-          vcenterVersion: "7.0.3.0",
-        },
-        {},
-      );
-
-      expect(result.vcenterId).toBe("vc-1");
-      expect(result.vcenterVersion).toBe("7.0.3.0");
-    });
-
-    it("falls back to snapshot inventory when active inventory is empty", () => {
-      const latestSnapshot: SnapshotLike = {
-        inventory: {
-          vcenter: {
-            infra: createInfra(4),
-            vms: createVMs(8),
-          },
-        },
-      };
-
-      const result = extractScopedInventoryData(undefined, latestSnapshot);
-      expect(result.infra?.totalHosts).toBe(4);
-      expect(result.vms?.total).toBe(8);
     });
   });
 });

@@ -5,6 +5,7 @@ import type {
 import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { makeInventoryV2 } from "../../../../test-utils/assessmentApiFixtures";
 import {
   countEmbeddedClustersAcrossSubsets,
   useRvtoolsAllVcentersClusterCount,
@@ -20,15 +21,19 @@ const subset = (
   vcenterId,
   vmsCount: 1,
   createdAt: new Date(),
-  inventory: {
-    vcenterId,
-    clusters: Object.fromEntries(
-      clusterIds.map((clusterId) => [
-        clusterId,
-        { vms: { total: 0 }, infra: { totalHosts: 0 } } as InventoryData,
-      ]),
-    ),
-  },
+  inventory: makeInventoryV2({
+    id: vcenterId,
+    data: {
+      vms: { total: 0 },
+      infra: { totalHosts: 0 },
+      clusters: Object.fromEntries(
+        clusterIds.map((clusterId) => [
+          clusterId,
+          { vms: { total: 0 }, infra: { totalHosts: 0 } } as InventoryData,
+        ]),
+      ),
+    } as unknown as InventoryData,
+  }),
 });
 
 describe("countEmbeddedClustersAcrossSubsets", () => {
