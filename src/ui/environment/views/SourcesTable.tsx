@@ -44,7 +44,6 @@ import { ConfirmationModal } from "../../core/components/ConfirmationModal";
 import { OVASetUpInstructionsModal } from "../../core/components/OVASetUpInstructionsModal";
 import {
   TIMESTAMP_COLUMN_HELP,
-  TimestampColumnTitle,
   TimestampTableCell,
 } from "../../core/components/TimestampTableCell";
 import {
@@ -114,14 +113,6 @@ const getSourceAgentVersionLabel = (source: SourceModel): string =>
 const tableContainerStyle = css`
   max-width: 100%;
   overflow: auto;
-`;
-
-const tableHeaderNormal = css`
-  white-space: normal;
-`;
-
-const tableCellTop = css`
-  vertical-align: top;
 `;
 
 type SourceTableProps = {
@@ -559,104 +550,72 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
             variant="compact"
             borders={false}
             isStickyHeader
-            gridBreakPoint="grid-md"
+            gridBreakPoint="grid-lg"
           >
             <Thead>
               <Tr>
                 {isColumnVisible("Name") && (
-                  <Th
-                    className={tableHeaderNormal}
-                    sort={getSortParams("Name")}
-                    modifier="nowrap"
-                  >
+                  <Th sort={getSortParams("Name")} modifier="truncate">
                     {Columns.Name}
                   </Th>
                 )}
                 {isColumnVisible("Status") && (
-                  <Th
-                    className={tableHeaderNormal}
-                    sort={getSortParams("Status")}
-                    modifier="nowrap"
-                  >
+                  <Th sort={getSortParams("Status")} modifier="truncate">
                     {Columns.Status}
                   </Th>
                 )}
                 {isColumnVisible("VersionStatus") && (
-                  <Th
-                    className={tableHeaderNormal}
-                    sort={getSortParams("VersionStatus")}
-                    modifier="nowrap"
-                  >
+                  <Th sort={getSortParams("VersionStatus")} modifier="truncate">
                     {Columns.VersionStatus}
                   </Th>
                 )}
                 {isColumnVisible("Hosts") && (
-                  <Th
-                    className={tableHeaderNormal}
-                    sort={getSortParams("Hosts")}
-                    modifier="nowrap"
-                  >
+                  <Th sort={getSortParams("Hosts")} modifier="truncate">
                     {Columns.Hosts}
                   </Th>
                 )}
                 {isColumnVisible("VMs") && (
-                  <Th
-                    className={tableHeaderNormal}
-                    sort={getSortParams("VMs")}
-                    modifier="nowrap"
-                  >
+                  <Th sort={getSortParams("VMs")} modifier="truncate">
                     {Columns.VMs}
                   </Th>
                 )}
                 {isColumnVisible("Networks") && (
-                  <Th
-                    className={tableHeaderNormal}
-                    sort={getSortParams("Networks")}
-                    modifier="nowrap"
-                  >
+                  <Th sort={getSortParams("Networks")} modifier="truncate">
                     {Columns.Networks}
                   </Th>
                 )}
                 {isColumnVisible("Datastores") && (
-                  <Th
-                    className={tableHeaderNormal}
-                    sort={getSortParams("Datastores")}
-                    modifier="nowrap"
-                  >
+                  <Th sort={getSortParams("Datastores")} modifier="truncate">
                     {Columns.Datastores}
                   </Th>
                 )}
                 {isColumnVisible("DataCollectedOn") && (
                   <Th
-                    className={tableHeaderNormal}
                     sort={getSortParams("DataCollectedOn")}
-                    modifier="nowrap"
+                    modifier="truncate"
+                    info={{ tooltip: TIMESTAMP_COLUMN_HELP.dataCollected }}
                   >
-                    <TimestampColumnTitle
-                      label={Columns.DataCollectedOn}
-                      helpText={TIMESTAMP_COLUMN_HELP.dataCollected}
-                    />
+                    {Columns.DataCollectedOn}
                   </Th>
                 )}
                 {isColumnVisible("ImportedToConsole") && (
                   <Th
-                    className={tableHeaderNormal}
                     sort={getSortParams("ImportedToConsole")}
-                    modifier="nowrap"
+                    modifier="truncate"
+                    info={{
+                      tooltip: TIMESTAMP_COLUMN_HELP.importedDiscoveryAppliance,
+                    }}
                   >
-                    <TimestampColumnTitle
-                      label={Columns.ImportedToConsole}
-                      helpText={
-                        TIMESTAMP_COLUMN_HELP.importedDiscoveryAppliance
-                      }
-                    />
+                    {Columns.ImportedToConsole}
                   </Th>
                 )}
-                <Th className={tableHeaderNormal} modifier="nowrap">
-                  {Columns.Assessments}
-                </Th>
+                <Th modifier="truncate">{Columns.Assessments}</Th>
                 {isColumnVisible("Actions") && (
-                  <Th modifier="fitContent" screenReaderText="Actions">
+                  <Th
+                    modifier="fitContent"
+                    screenReaderText="Actions"
+                    textCenter
+                  >
                     {Columns.Actions}
                   </Th>
                 )}
@@ -697,12 +656,10 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
                 <Tbody key={source.id}>
                   <Tr>
                     {isColumnVisible("Name") && (
-                      <Td dataLabel={Columns.Name} className={tableCellTop}>
-                        {source.name}
-                      </Td>
+                      <Td dataLabel={Columns.Name}>{source.name}</Td>
                     )}
                     {isColumnVisible("Status") && (
-                      <Td dataLabel={Columns.Status} className={tableCellTop}>
+                      <Td dataLabel={Columns.Status}>
                         <AgentStatusView
                           status={source.displayStatus}
                           statusInfo={
@@ -719,10 +676,7 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
                       </Td>
                     )}
                     {isColumnVisible("VersionStatus") && (
-                      <Td
-                        dataLabel={Columns.VersionStatus}
-                        className={tableCellTop}
-                      >
+                      <Td dataLabel={Columns.VersionStatus}>
                         <VersionStatus
                           displayStatus={displayStatus}
                           isUploadedManually={isUploadedManually}
@@ -752,28 +706,25 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
                       </Td>
                     )}
                     {isColumnVisible("Hosts") && (
-                      <Td dataLabel={Columns.Hosts} className={tableCellTop}>
+                      <Td dataLabel={Columns.Hosts}>
                         {source?.inventory?.vcenter?.infra.totalHosts ??
                           VALUE_NOT_AVAILABLE}
                       </Td>
                     )}
                     {isColumnVisible("VMs") && (
-                      <Td dataLabel={Columns.VMs} className={tableCellTop}>
+                      <Td dataLabel={Columns.VMs}>
                         {source?.inventory?.vcenter?.vms.total ??
                           VALUE_NOT_AVAILABLE}
                       </Td>
                     )}
                     {isColumnVisible("Networks") && (
-                      <Td dataLabel={Columns.Networks} className={tableCellTop}>
+                      <Td dataLabel={Columns.Networks}>
                         {source?.inventory?.vcenter?.infra.networks?.length ??
                           VALUE_NOT_AVAILABLE}
                       </Td>
                     )}
                     {isColumnVisible("Datastores") && (
-                      <Td
-                        dataLabel={Columns.Datastores}
-                        className={tableCellTop}
-                      >
+                      <Td dataLabel={Columns.Datastores}>
                         {source?.inventory?.vcenter?.infra.datastores?.length ??
                           VALUE_NOT_AVAILABLE}
                       </Td>
@@ -781,7 +732,7 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
                     {isColumnVisible("DataCollectedOn") && (
                       <Td
                         dataLabel={Columns.DataCollectedOn}
-                        className={tableCellTop}
+
                         modifier="nowrap"
                       >
                         <TimestampTableCell
@@ -794,7 +745,7 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
                     {isColumnVisible("ImportedToConsole") && (
                       <Td
                         dataLabel={Columns.ImportedToConsole}
-                        className={tableCellTop}
+
                         modifier="nowrap"
                       >
                         <TimestampTableCell
@@ -806,10 +757,7 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
                         />
                       </Td>
                     )}
-                    <Td
-                      dataLabel={Columns.Assessments}
-                      className={tableCellTop}
-                    >
+                    <Td dataLabel={Columns.Assessments}>
                       <Button
                         variant="link"
                         isInline
@@ -828,7 +776,11 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
                       </Button>
                     </Td>
                     {isColumnVisible("Actions") && (
-                      <Td dataLabel={Columns.Actions} modifier="fitContent">
+                      <Td
+                        dataLabel={Columns.Actions}
+                        modifier="fitContent"
+                        textCenter
+                      >
                         {uploadOnly ? (
                           <>
                             {isUploadAllowed && source.name !== "Example" && (

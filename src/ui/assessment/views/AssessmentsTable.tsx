@@ -3,6 +3,8 @@ import {
   Dropdown,
   DropdownItem,
   DropdownList,
+  Flex,
+  FlexItem,
   Icon,
   MenuToggle,
   type MenuToggleElement,
@@ -32,7 +34,6 @@ import type { AssessmentModel } from "../../../models/AssessmentModel";
 import { routes } from "../../../routing/Routes";
 import {
   TIMESTAMP_COLUMN_HELP,
-  TimestampColumnTitle,
   TimestampTableCell,
 } from "../../core/components/TimestampTableCell";
 import { isUploadedFileSourceType } from "../helpers/assessmentSource";
@@ -63,7 +64,7 @@ export const Columns = {
   SharingStatus: "Sharing status",
   DataCollectedOn: "Data collected on",
   ImportedToConsole: "Imported to console",
-  Actions: "",
+  Actions: "Actions",
 } as const;
 
 export type ColumnKey = keyof typeof Columns;
@@ -232,66 +233,68 @@ export const AssessmentsTable: React.FC<AssessmentsTableProps> = ({
       variant="compact"
       borders={false}
       isStickyHeader
-      gridBreakPoint="grid-md"
+      gridBreakPoint="grid-lg"
     >
       <Thead>
         <Tr>
           {isColumnVisible("Name") && (
-            <Th sort={getSortParams("Name")} modifier="nowrap">
+            <Th sort={getSortParams("Name")} modifier="truncate">
               {Columns.Name}
             </Th>
           )}
           {isColumnVisible("Source") && (
-            <Th sort={getSortParams("Source")} modifier="nowrap">
+            <Th sort={getSortParams("Source")} modifier="truncate">
               {Columns.Source}
             </Th>
           )}
           {isColumnVisible("Owner") && (
-            <Th sort={getSortParams("Owner")} modifier="nowrap">
+            <Th sort={getSortParams("Owner")} modifier="truncate">
               {Columns.Owner}
             </Th>
           )}
           {isColumnVisible("Hosts") && (
-            <Th sort={getSortParams("Hosts")} modifier="nowrap">
+            <Th sort={getSortParams("Hosts")} modifier="truncate">
               {Columns.Hosts}
             </Th>
           )}
           {isColumnVisible("VMs") && (
-            <Th sort={getSortParams("VMs")} modifier="nowrap">
+            <Th sort={getSortParams("VMs")} modifier="truncate">
               {Columns.VMs}
             </Th>
           )}
           {isColumnVisible("Networks") && (
-            <Th sort={getSortParams("Networks")} modifier="nowrap">
+            <Th sort={getSortParams("Networks")} modifier="truncate">
               {Columns.Networks}
             </Th>
           )}
           {isColumnVisible("Datastores") && (
-            <Th sort={getSortParams("Datastores")} modifier="nowrap">
+            <Th sort={getSortParams("Datastores")} modifier="truncate">
               {Columns.Datastores}
             </Th>
           )}
           {isColumnVisible("SharingStatus") && (
-            <Th modifier="nowrap">{Columns.SharingStatus}</Th>
+            <Th modifier="truncate">{Columns.SharingStatus}</Th>
           )}
           {isColumnVisible("DataCollectedOn") && (
-            <Th sort={getSortParams("DataCollectedOn")} modifier="nowrap">
-              <TimestampColumnTitle
-                label={Columns.DataCollectedOn}
-                helpText={TIMESTAMP_COLUMN_HELP.dataCollected}
-              />
+            <Th
+              sort={getSortParams("DataCollectedOn")}
+              modifier="truncate"
+              info={{ tooltip: TIMESTAMP_COLUMN_HELP.dataCollected }}
+            >
+              {Columns.DataCollectedOn}
             </Th>
           )}
           {isColumnVisible("ImportedToConsole") && (
-            <Th sort={getSortParams("ImportedToConsole")} modifier="nowrap">
-              <TimestampColumnTitle
-                label={Columns.ImportedToConsole}
-                helpText={TIMESTAMP_COLUMN_HELP.importedAssessment}
-              />
+            <Th
+              sort={getSortParams("ImportedToConsole")}
+              modifier="truncate"
+              info={{ tooltip: TIMESTAMP_COLUMN_HELP.importedAssessment }}
+            >
+              {Columns.ImportedToConsole}
             </Th>
           )}
           {isColumnVisible("Actions") && (
-            <Th modifier="fitContent" screenReaderText="Actions">
+            <Th modifier="fitContent" screenReaderText="Actions" textCenter>
               {Columns.Actions}
             </Th>
           )}
@@ -341,20 +344,21 @@ export const AssessmentsTable: React.FC<AssessmentsTableProps> = ({
             )}
             {isColumnVisible("Source") && (
               <Td dataLabel={Columns.Source}>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "8px",
-                  }}
+                <Flex
+                  alignItems={{ default: "alignItemsCenter" }}
+                  gap={{ default: "gapXs" }}
                 >
-                  {isUploadedFileSourceType(assessment.sourceType) ? (
-                    <RhUiDocumentIcon />
-                  ) : (
-                    <RhUiConnectedIcon />
-                  )}
-                  <Truncate content={assessment.source} />
-                </div>
+                  <FlexItem>
+                    {isUploadedFileSourceType(assessment.sourceType) ? (
+                      <RhUiDocumentIcon />
+                    ) : (
+                      <RhUiConnectedIcon />
+                    )}
+                  </FlexItem>
+                  <FlexItem>
+                    <Truncate content={assessment.source} />
+                  </FlexItem>
+                </Flex>
               </Td>
             )}
             {isColumnVisible("Owner") && (
@@ -404,7 +408,7 @@ export const AssessmentsTable: React.FC<AssessmentsTableProps> = ({
               </Td>
             )}
             {isColumnVisible("Actions") && (
-              <Td dataLabel={Columns.Actions} modifier="fitContent">
+              <Td dataLabel={Columns.Actions} modifier="fitContent" textCenter>
                 <Dropdown
                   isOpen={openDropdowns[assessment.id] || false}
                   popperProps={{

@@ -14,26 +14,6 @@ export const TIMESTAMP_COLUMN_HELP = {
     "When this discovery appliance was first added to Migration Advisor.",
 } as const;
 
-export const TimestampColumnTitle: React.FC<{
-  label: string;
-  helpText: string;
-}> = ({ label, helpText }) => (
-  <span
-    style={{
-      display: "inline-flex",
-      alignItems: "center",
-      gap: "6px",
-    }}
-  >
-    {label}
-    <Tooltip {...themeTooltipFlyoutProps} content={helpText}>
-      <Icon size="sm" status="info">
-        <InfoCircleIcon aria-label={`More information about ${label}`} />
-      </Icon>
-    </Tooltip>
-  </span>
-);
-
 export const TimestampTableCell: React.FC<{
   columnLabel: string;
   ms?: number;
