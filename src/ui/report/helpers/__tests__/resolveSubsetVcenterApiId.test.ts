@@ -1,6 +1,7 @@
 import type { AssessmentSubsetInventory } from "@openshift-migration-advisor/planner-sdk";
 import { describe, expect, it } from "vitest";
 
+import { makeInventoryV2 } from "../../../../test-utils/assessmentApiFixtures";
 import { ALL_VMS_GROUP_ID } from "../groupViewModel";
 import { resolveSubsetVcenterApiId } from "../resolveSubsetVcenterApiId";
 
@@ -11,7 +12,7 @@ describe("resolveSubsetVcenterApiId", () => {
       name: "VC A",
       vcenterId: "vc-api-id",
       vmsCount: 1,
-      inventory: { vcenterId: "vc-api-id", clusters: {} },
+      inventory: makeInventoryV2({ id: "vc-api-id" }),
       createdAt: new Date(),
     },
   ];

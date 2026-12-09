@@ -36,7 +36,7 @@ export const useReportV2InventoryScope = ({
   userSelectedClusterId: string | null;
   /** When set, load cluster inventory from the v2 vCenter APIs. */
   scopedVcenterApiId: string | undefined;
-  /** Subset snapshot for the active vCenter (embedded cluster payloads). */
+  /** SDK group inventory for the active vCenter (embedded cluster payloads). */
   scopedSubsetInventory?: ReportInventorySource;
   aggregateInventory: ReportInventorySource | undefined;
   /** When false, do not read cluster payloads from the assessment-wide snapshot. */

@@ -33,12 +33,12 @@ adapted for React + TypeScript.
 └─────────────────────────────────────────────┘
 ```
 
-| Layer           | Responsibility                                                                                                                                                                                                                                                               |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Views**       | Pure rendering. Receive data from the view model and render PatternFly components. No business logic.                                                                                                                                                                        |
-| **View Models** | Custom hooks (`use<Feature>ViewModel`). Combine store data with local UI state. Control store polling lifecycle.                                                                                                                                                             |
-| **Stores**      | Source of truth for server data. Extend `ExternalStoreBase` or `PollableStoreBase`. Encapsulate API calls, caching, polling, error handling. **All model mapping happens here** — stores transform API models (data-models) into models suitable for the UI, and vice-versa. |
-| **API Clients** | Auto-generated OpenAPI clients from `@openshift-migration-advisor/planner-sdk`. Stateless.                                                                                                                                                                                   |
+| Layer           | Responsibility                                                                                                                                                                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Views**       | Pure rendering. Receive data from the view model and render PatternFly components. No business logic.                                                                                                                                           |
+| **View Models** | Custom hooks (`use<Feature>ViewModel`). Combine store data with local UI state. Control store polling lifecycle.                                                                                                                                |
+| **Stores**      | Source of truth for server data. Extend `ExternalStoreBase` or `PollableStoreBase`. Encapsulate API calls, caching, polling, error handling. Stores expose SDK assessment summary and detail types directly; source data uses a small UI model. |
+| **API Clients** | Auto-generated OpenAPI clients from `@openshift-migration-advisor/planner-sdk`. Stateless.                                                                                                                                                      |
 
 ---
 
@@ -97,7 +97,7 @@ server data. Each store wraps one API client.
 
 | Store              | Base                | Snapshot type            | Notes                                                                             |
 | ------------------ | ------------------- | ------------------------ | --------------------------------------------------------------------------------- |
-| `AssessmentsStore` | `PollableStoreBase` | `AssessmentModel[]`      | CRUD + cluster sizing. Maps API `Assessment` → `AssessmentModel`.                 |
+| `AssessmentsStore` | `PollableStoreBase` | `AssessmentV2Summary[]`  | CRUD + cluster sizing. Keeps `AssessmentV2` details in a separate reactive cache. |
 | `SourcesStore`     | `PollableStoreBase` | `SourceModel[]`          | CRUD + inventory. Maps API `Source` → `SourceModel`.                              |
 | `JobsStore`        | `PollableStoreBase` | `JobsStoreState`         | RVTools job lifecycle, conditional polling. UI-unaware — no navigation callbacks. |
 | `ImagesStore`      | `ExternalStoreBase` | `Record<string, string>` | OVA download URLs                                                                 |
@@ -108,26 +108,24 @@ server data. Each store wraps one API client.
 
 ## Domain Models
 
-Domain models live in `src/models/` and wrap raw API types with pre-computed
-derived properties. They are **intersection types** (`ApiType & { ...computed }`)
-created by factory functions.
+The source domain model lives in `src/models/` and wraps the API type with
+pre-computed derived properties. Assessment data uses the SDK types directly:
+`AssessmentV2Summary` for list responses and `AssessmentV2` for detail
+responses. The assessments store keeps those detail responses in a separate
+cache instead of merging them into the list entries.
 
 ### Why domain models?
 
-- **Centralise** computed properties (e.g. `ownerFullName`, `isReady`) that were
-  previously duplicated across view models and views.
-- **Zero breaking changes** — because the model extends the API type, existing
-  code that reads raw properties (`model.id`, `model.name`) keeps working.
-- **Computed once** — factory functions are called in the store's write paths
-  (`list`, `create`, `update`), so derived data is fresh whenever the store
-  updates.
+- **Centralise** source-specific computed properties such as `isReady` and
+  `displayStatus`.
+- **Keep assessment contracts explicit** — list and detail endpoints have
+  different SDK types and are consumed without a merged UI model.
 
 ### Existing domain models
 
-| Model             | Wraps (API type) | Computed properties                                                   | Factory                   |
-| ----------------- | ---------------- | --------------------------------------------------------------------- | ------------------------- |
-| `AssessmentModel` | `Assessment`     | `ownerFullName`, `latestSnapshot`, `hasUsefulData`, `snapshotsSorted` | `createAssessmentModel()` |
-| `SourceModel`     | `Source`         | `isReady`, `isConnected`, `displayStatus`                             | `createSourceModel()`     |
+| Model         | Wraps (API type) | Computed properties                       | Factory               |
+| ------------- | ---------------- | ----------------------------------------- | --------------------- |
+| `SourceModel` | `Source`         | `isReady`, `isConnected`, `displayStatus` | `createSourceModel()` |
 
 ### Conventions
 
@@ -135,7 +133,8 @@ created by factory functions.
 2. Export a **type** (intersection with the API type) and a **factory function**.
 3. Factory functions are **pure** — no side effects, no React imports.
 4. Stores are responsible for calling the factory in every write path.
-5. View models and views import the domain model type, not the raw API type.
+5. View models and views import the domain model type when one exists. For
+   assessments, use the SDK's `AssessmentV2Summary` and `AssessmentV2` types.
 
 ---
 
@@ -565,7 +564,7 @@ are defined in `src/data/stores/interfaces/IReportStore.ts`.
 - Mock `react-use` (`useMount`, `useUnmount`, `useAsyncFn`) when fine-grained
   lifecycle control is needed.
 - Use `renderHook()` + `act()` from `@testing-library/react`.
-- Use `createAssessmentModel` / `createSourceModel` for typed test data.
+- Use the SDK assessment types directly and `createSourceModel` for source test data.
 
 ---
 

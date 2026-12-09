@@ -1,17 +1,55 @@
-import type { AssessmentSubsetInventory } from "@openshift-migration-advisor/planner-sdk";
+import type {
+  AssessmentSubsetInventory,
+  InventoryData,
+  InventoryV2,
+  SubResource,
+} from "@openshift-migration-advisor/planner-sdk";
 
 import { ALL_VMS_GROUP_ID } from "./groupViewModel";
 import { resolveSubsetVcenterApiId } from "./resolveSubsetVcenterApiId";
 
-/** Subset inventories from the latest snapshot (not cleared for RVTools UI filters). */
-export const rvtoolsSubsetInventoriesFromSnapshot = (
+const subsetScopesFromVcenters = (
+  vcenters: SubResource[],
+  createdAt = new Date(),
+): AssessmentSubsetInventory[] =>
+  vcenters.map(({ id }) => {
+    const inventory: InventoryV2 = {
+      id,
+      data: {
+        infra: { totalHosts: 0, networks: [], datastores: [] },
+        vms: { total: 0 },
+      } as unknown as InventoryData,
+    };
+    return {
+      id,
+      name: "",
+      vcenterId: id,
+      vmsCount: 0,
+      createdAt,
+      inventory,
+    };
+  });
+
+/**
+ * Rows for the RVTools vCenter filter. Uses SDK `groupsInventories` when present;
+ * otherwise it scopes directly from GET v2 `vcenters[]`.
+ */
+export const rvtoolsVcenterScopeInventories = (
   sourceType: string | undefined,
   subsetInventories: AssessmentSubsetInventory[] | null | undefined,
+  vcenters?: SubResource[],
 ): AssessmentSubsetInventory[] => {
   if (sourceType !== "rvtools") {
     return [];
   }
-  return subsetInventories ?? [];
+  const groups = subsetInventories ?? [];
+  if (groups.length > 0) {
+    return groups;
+  }
+  if (!vcenters?.length) {
+    return [];
+  }
+  return subsetScopesFromVcenters(vcenters);
 };
 
 /**

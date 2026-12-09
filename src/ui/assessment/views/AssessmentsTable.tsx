@@ -1,3 +1,4 @@
+import type { AssessmentV2Summary } from "@openshift-migration-advisor/planner-sdk";
 import { EmptySearchResults } from "@openshift-migration-advisor/shared-components";
 import {
   Dropdown,
@@ -5,17 +6,14 @@ import {
   DropdownList,
   Flex,
   FlexItem,
-  Icon,
   MenuToggle,
   type MenuToggleElement,
-  Tooltip,
   Truncate,
 } from "@patternfly/react-core";
 import {
   RhUiConnectedIcon,
   RhUiDocumentIcon,
   RhUiEllipsisVerticalIcon,
-  RhUiWarningFillIcon,
 } from "@patternfly/react-icons";
 import {
   Table,
@@ -29,8 +27,6 @@ import {
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { themeTooltipFlyoutProps } from "../../../lib/patternfly/flyoutAppendTo";
-import type { AssessmentModel } from "../../../models/AssessmentModel";
 import { routes } from "../../../routing/Routes";
 import {
   TIMESTAMP_COLUMN_HELP,
@@ -163,11 +159,10 @@ export type AssessmentTableRow = {
   vms: string | number;
   networks: string | number;
   datastores: string | number;
-  hasData: boolean;
-  permissions: NonNullable<AssessmentModel["permissions"]>;
+  permissions: NonNullable<AssessmentV2Summary["permissions"]>;
   isShared: boolean;
   sharedBy: NonNullable<
-    NonNullable<AssessmentModel["sharing"]>["sharedBy"]
+    NonNullable<AssessmentV2Summary["sharing"]>["sharedBy"]
   > | null;
 };
 
@@ -312,34 +307,11 @@ export const AssessmentsTable: React.FC<AssessmentsTableProps> = ({
           <Tr key={assessment.key}>
             {isColumnVisible("Name") && (
               <Td dataLabel={Columns.Name}>
-                {assessment.hasData ? (
-                  <TableText wrapModifier="breakWord">
-                    <Link to={routes.assessmentReport(assessment.id)}>
-                      {assessment.name}
-                    </Link>
-                  </TableText>
-                ) : (
-                  <span>
-                    <Tooltip
-                      {...themeTooltipFlyoutProps}
-                      content={
-                        assessment.sourceType.toLowerCase().includes("rvtools")
-                          ? "No inventory data found. The uploaded file may be corrupted. Please verify and re-upload."
-                          : "No inventory data yet. Data collection may be in progress or the source connection failed."
-                      }
-                    >
-                      <Icon status="warning">
-                        <RhUiWarningFillIcon />
-                      </Icon>
-                    </Tooltip>{" "}
-                    <Tooltip
-                      {...themeTooltipFlyoutProps}
-                      content={assessment.name}
-                    >
-                      <span>{assessment.name}</span>
-                    </Tooltip>
-                  </span>
-                )}
+                <TableText wrapModifier="breakWord">
+                  <Link to={routes.assessmentReport(assessment.id)}>
+                    {assessment.name}
+                  </Link>
+                </TableText>
               </Td>
             )}
             {isColumnVisible("Source") && (
@@ -437,10 +409,7 @@ export const AssessmentsTable: React.FC<AssessmentsTableProps> = ({
                       onClick={() => {
                         void navigate(routes.assessmentReport(assessment.id));
                       }}
-                      isDisabled={
-                        !assessment.hasData ||
-                        !assessment.permissions.includes("read")
-                      }
+                      isDisabled={!assessment.permissions.includes("read")}
                     >
                       View assessment report
                     </DropdownItem>
@@ -471,10 +440,7 @@ export const AssessmentsTable: React.FC<AssessmentsTableProps> = ({
                         Share assessment
                       </DropdownItem>
                     )}
-                    <DropdownItem
-                      onClick={openAssistedInstaller}
-                      isDisabled={!assessment.hasData}
-                    >
+                    <DropdownItem onClick={openAssistedInstaller}>
                       Create a target cluster
                     </DropdownItem>
                     <DropdownItem

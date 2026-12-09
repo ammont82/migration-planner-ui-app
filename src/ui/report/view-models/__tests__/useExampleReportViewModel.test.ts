@@ -50,7 +50,7 @@ describe("useExampleReportViewModel", () => {
 
     expect(result.current.selectedGroupId).toBe(targetGroup.id);
     expect(result.current.clusterView.viewVms?.total).toBe(
-      targetGroup.inventory?.vcenter?.vms?.total,
+      targetGroup.inventory.data.vms?.total,
     );
     expect(result.current.clusterView.viewVms?.total).not.toBe(fullVmTotal);
     expect(result.current.inventoryScopeSummary).toContain(

@@ -7,17 +7,17 @@ import {
   clusterIdsFromVcenterV2,
   mergeClusterIds,
 } from "../helpers/assessmentV2Inventory";
-import type { ReportInventorySource } from "../helpers/groupInventoryFilter";
+import { reportInventorySourceFromV2 } from "../helpers/groupInventoryFilter";
 import { resolveSubsetVcenterApiId } from "../helpers/resolveSubsetVcenterApiId";
 
-/** Cluster count embedded in subset snapshots (no v2 fetch). */
+/** Cluster count embedded in SDK group inventories (no v2 fetch). */
 export const countEmbeddedClustersAcrossSubsets = (
   subsets: AssessmentSubsetInventory[],
 ): number =>
   mergeClusterIds(
     ...subsets.map((subset) =>
       clusterIdsFromReportInventory(
-        subset.inventory as ReportInventorySource | undefined,
+        reportInventorySourceFromV2(subset.inventory),
       ),
     ),
   ).length;

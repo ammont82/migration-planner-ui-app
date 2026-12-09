@@ -3,6 +3,7 @@ import "@testing-library/jest-dom";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { makeInventoryV2 } from "../../../../../test-utils/assessmentApiFixtures";
 import { buildGroupViewModel } from "../../../helpers/groupViewModel";
 import { ALL_CLUSTERS_ID, buildClusterViewModel } from "../ClusterView";
 import { ReportFilterBar } from "../ReportFilterBar";
@@ -22,7 +23,7 @@ const viewingGroupView = buildGroupViewModel({
       vcenterId: "vcenter-1",
       vmsCount: 10,
       createdAt: new Date("2026-06-29T12:00:00.000Z"),
-      inventory: { vcenterId: "vcenter-1", clusters: {} },
+      inventory: makeInventoryV2({ id: "vcenter-1" }),
     },
   ],
 });
@@ -36,7 +37,7 @@ const vcenterView = buildGroupViewModel({
       vcenterId: "vcenter-2",
       vmsCount: 5,
       createdAt: new Date("2026-06-29T12:00:00.000Z"),
-      inventory: { vcenterId: "vcenter-2", clusters: {} },
+      inventory: makeInventoryV2({ id: "vcenter-2" }),
     },
   ],
 });

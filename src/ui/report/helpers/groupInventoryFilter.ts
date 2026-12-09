@@ -1,12 +1,11 @@
 import type {
   AssessmentSubsetInventory,
   Infra,
-  Inventory,
   InventoryData,
+  InventoryV2,
   VMs,
 } from "@openshift-migration-advisor/planner-sdk";
 
-import type { SnapshotLike } from "../../../services/html-export/types";
 import { ALL_VMS_GROUP_ID } from "./groupViewModel";
 
 export type ReportInventorySource = {
@@ -16,6 +15,29 @@ export type ReportInventorySource = {
   clusters?: { [key: string]: InventoryData };
   vcenterId?: string;
   vcenterVersion?: string;
+};
+
+type InventoryDataWithClusters = InventoryData & {
+  clusters?: Record<string, InventoryData>;
+};
+
+/** Read the SDK inventory fields used by report views and exports. */
+export const reportInventorySourceFromV2 = (
+  inventory: InventoryV2,
+): ReportInventorySource => {
+  const embedded = inventory.data as InventoryDataWithClusters;
+  return {
+    vcenterId: inventory.id,
+    vcenterVersion: inventory.vcenterVersion,
+    vcenter: {
+      id: inventory.id,
+      infra: inventory.data.infra,
+      vms: inventory.data.vms,
+    },
+    infra: inventory.data.infra,
+    vms: inventory.data.vms,
+    clusters: embedded.clusters,
+  };
 };
 
 export const resolveEffectiveGroupId = (
@@ -36,46 +58,15 @@ export const resolveEffectiveGroupId = (
 export const resolveActiveInventory = (
   selectedGroupId: string,
   subsetInventories: AssessmentSubsetInventory[],
-  fullInventory: Inventory | ReportInventorySource | undefined,
+  fullInventory: ReportInventorySource | undefined,
 ): ReportInventorySource | undefined => {
   if (selectedGroupId !== ALL_VMS_GROUP_ID) {
     const subset = subsetInventories.find(
       (entry) => entry.id === selectedGroupId,
     );
     if (subset?.inventory) {
-      return subset.inventory;
+      return reportInventorySourceFromV2(subset.inventory);
     }
   }
   return fullInventory;
 };
-
-export const extractScopedInventoryData = (
-  activeInventory: ReportInventorySource | undefined,
-  latestSnapshot: SnapshotLike,
-): {
-  infra: Infra | undefined;
-  vms: VMs | undefined;
-  clusters: { [key: string]: InventoryData } | undefined;
-  vcenterId: string | undefined;
-  vcenterVersion: string | undefined;
-} => ({
-  infra: (activeInventory?.infra ||
-    activeInventory?.vcenter?.infra ||
-    latestSnapshot.infra ||
-    latestSnapshot.inventory?.infra ||
-    latestSnapshot.inventory?.vcenter?.infra) as Infra | undefined,
-  vms: (activeInventory?.vms ||
-    activeInventory?.vcenter?.vms ||
-    latestSnapshot.vms ||
-    latestSnapshot.inventory?.vms ||
-    latestSnapshot.inventory?.vcenter?.vms) as VMs | undefined,
-  clusters: activeInventory?.clusters,
-  vcenterId:
-    activeInventory?.vcenterId ||
-    activeInventory?.vcenter?.id ||
-    latestSnapshot.vcenterId ||
-    latestSnapshot.inventory?.vcenterId ||
-    latestSnapshot.inventory?.vcenter?.id,
-  vcenterVersion:
-    activeInventory?.vcenterVersion || latestSnapshot.inventory?.vcenterVersion,
-});

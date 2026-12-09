@@ -1,14 +1,18 @@
 import { useInjection } from "@openshift-migration-advisor/ioc";
+import type {
+  AssessmentV2,
+  AssessmentV2Summary,
+} from "@openshift-migration-advisor/planner-sdk";
 import { useState, useSyncExternalStore } from "react";
 import { useAsyncFn, useMount, useUnmount } from "react-use";
 
 import { Symbols } from "../../../config/Dependencies";
 import type { IAssessmentsStore } from "../../../data/stores/interfaces/IAssessmentsStore";
 import { DEFAULT_POLLING_DELAY } from "../../../lib/mvvm/PollableStore";
-import type { AssessmentModel } from "../../../models/AssessmentModel";
 
 export interface AssessmentsScreenViewModel {
-  assessments: AssessmentModel[];
+  assessments: AssessmentV2Summary[];
+  assessmentDetails: ReadonlyMap<string, AssessmentV2>;
   isLoading: boolean;
   hasInitialLoad: boolean;
 }
@@ -20,6 +24,10 @@ export const useAssessmentsScreenViewModel = (): AssessmentsScreenViewModel => {
   const assessments = useSyncExternalStore(
     assessmentsStore.subscribe.bind(assessmentsStore),
     assessmentsStore.getSnapshot.bind(assessmentsStore),
+  );
+  const assessmentDetails = useSyncExternalStore(
+    assessmentsStore.subscribe.bind(assessmentsStore),
+    assessmentsStore.getDetailsSnapshot.bind(assessmentsStore),
   );
 
   const [hasInitialLoad, setHasInitialLoad] = useState(
@@ -51,6 +59,7 @@ export const useAssessmentsScreenViewModel = (): AssessmentsScreenViewModel => {
 
   return {
     assessments,
+    assessmentDetails,
     isLoading: fetchState.loading,
     hasInitialLoad,
   };
