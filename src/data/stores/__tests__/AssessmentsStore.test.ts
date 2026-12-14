@@ -306,9 +306,7 @@ describe("AssessmentsStore", () => {
     vi.mocked(api.listAssessmentsV2).mockResolvedValue(items);
     await store.list();
 
-    vi.mocked(api.deleteAssessment).mockResolvedValue(
-      makeAssessmentV2({ id: "a-1" }),
-    );
+    vi.mocked(api.deleteAssessment).mockResolvedValue(undefined);
     // After deletion, list() is called to refresh from server
     vi.mocked(api.listAssessmentsV2).mockResolvedValue([
       makeAssessmentV2Summary({ id: "a-2" }),
@@ -356,9 +354,7 @@ describe("AssessmentsStore", () => {
     vi.mocked(api.listAssessmentsV2).mockResolvedValue(items);
     await store.list();
 
-    vi.mocked(api.deleteAssessment).mockResolvedValue(
-      makeAssessmentV2({ id: "a-1" }),
-    );
+    vi.mocked(api.deleteAssessment).mockResolvedValue(undefined);
     // Simulate slow backend: first list() call still returns the deleted item
     vi.mocked(api.listAssessmentsV2).mockResolvedValueOnce(items);
     // Second list() call (after backend processes) returns without the deleted item
@@ -398,9 +394,7 @@ describe("AssessmentsStore", () => {
     await store.list();
 
     // Delete a-1 (adds it to deletedAssessmentIds cache)
-    vi.mocked(api.deleteAssessment).mockResolvedValue(
-      makeAssessmentV2({ id: "a-1" }),
-    );
+    vi.mocked(api.deleteAssessment).mockResolvedValue(undefined);
     // Mock the background refresh after delete to still include a-1 (slow backend)
     vi.mocked(api.listAssessmentsV2).mockResolvedValueOnce(allItems);
     await store.remove("a-1");

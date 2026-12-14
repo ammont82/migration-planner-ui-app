@@ -27,7 +27,7 @@
     "@emotion/css": "^11.13.5",
     "@hookform/resolvers": "^7.0.12",
     "@openshift-migration-advisor/ioc": "0.33.1",
-    "@openshift-migration-advisor/planner-sdk": "0.34.0-1bc6b7ec861d",
+    "@openshift-migration-advisor/planner-sdk": "0.35.0-b6cbbbd40eed",
     "@openshift-migration-advisor/shared-components": "0.34.0-4cf237b147ec",
     "@patternfly/react-charts": "^8.7.0",
     "@patternfly/react-component-groups": "^6.7.0",
@@ -89,6 +89,7 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
+    "css-what": "^8.1.0",
     "glob": "^14.0.8",
     "uuid": "^14.0.3",
     "minimatch": "^11.0.10",
