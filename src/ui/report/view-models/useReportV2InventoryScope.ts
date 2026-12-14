@@ -8,11 +8,9 @@ import type { IAssessmentsStore } from "../../../data/stores/interfaces/IAssessm
 import { parseApiError } from "../../../lib/common/ErrorParser";
 import {
   buildClustersMapForOptions,
-  buildClustersMapWithEmbeddedFallback,
   clusterIdsFromReportInventory,
   clusterIdsFromVcenterV2,
   mergeClusterIds,
-  resolveEmbeddedClusterInventory,
   vcenterV2ToReportSource,
 } from "../helpers/assessmentV2Inventory";
 import {
@@ -27,8 +25,7 @@ export const useReportV2InventoryScope = ({
   userSelectedClusterId,
   scopedVcenterApiId,
   scopedSubsetInventory,
-  aggregateInventory,
-  allowAggregateClusterFallback = true,
+  allVcentersAggregateInventory,
   assessmentsStore,
 }: {
   enabled: boolean;
@@ -36,14 +33,15 @@ export const useReportV2InventoryScope = ({
   userSelectedClusterId: string | null;
   /** When set, load cluster inventory from the v2 vCenter APIs. */
   scopedVcenterApiId: string | undefined;
-  /** SDK group inventory for the active vCenter (embedded cluster payloads). */
+  /** Per–vCenter subset row from the assessment (cluster id hints from infra hosts only). */
   scopedSubsetInventory?: ReportInventorySource;
-  aggregateInventory: ReportInventorySource | undefined;
-  /** When false, do not read cluster payloads from the assessment-wide snapshot. */
-  allowAggregateClusterFallback?: boolean;
+  /** Assessment-wide totals when no vCenter is scoped (All vCenters). */
+  allVcentersAggregateInventory: ReportInventorySource | undefined;
   assessmentsStore: IAssessmentsStore;
 }): {
   activeInventory: ReportInventorySource | undefined;
+  /** Cluster placeholders for the dropdown before per-cluster payloads load. */
+  clustersForOptions: Record<string, InventoryData> | undefined;
   inventoryLoading: boolean;
   vcenterLoadError: Error | undefined;
   clusterLoadError: Error | undefined;
@@ -108,23 +106,24 @@ export const useReportV2InventoryScope = ({
   const vcenterMatchesSelection =
     Boolean(selectedVcenterId) && loadedVcenterId === selectedVcenterId;
 
+  const clusterIdsForScope = useMemo((): string[] => {
+    if (!vcenterResponse || !vcenterMatchesSelection) {
+      return [];
+    }
+    return mergeClusterIds(
+      clusterIdsFromVcenterV2(vcenterResponse),
+      clusterIdsFromReportInventory(scopedSubsetInventory),
+    );
+  }, [scopedSubsetInventory, vcenterMatchesSelection, vcenterResponse]);
+
   const clustersForSelection = useMemo(() => {
     if (!vcenterResponse || !vcenterMatchesSelection) {
       return undefined;
     }
-    const clusterIds = mergeClusterIds(
-      clusterIdsFromVcenterV2(vcenterResponse),
-      clusterIdsFromReportInventory(scopedSubsetInventory),
-      clusterIdsFromReportInventory(
-        allowAggregateClusterFallback ? aggregateInventory : undefined,
-      ),
-    );
-    return buildClustersMapForOptions(clusterIds, loadedClusters);
+    return buildClustersMapForOptions(clusterIdsForScope, loadedClusters);
   }, [
-    aggregateInventory,
-    allowAggregateClusterFallback,
+    clusterIdsForScope,
     loadedClusters,
-    scopedSubsetInventory,
     vcenterMatchesSelection,
     vcenterResponse,
   ]);
@@ -138,45 +137,6 @@ export const useReportV2InventoryScope = ({
     vcenterMatchesSelection && clustersVcenterId === selectedVcenterId;
 
   const vcenterApiId = vcenterResponse?.data?.id ?? selectedVcenterId;
-
-  const aggregateFallback = allowAggregateClusterFallback
-    ? aggregateInventory
-    : undefined;
-
-  const embeddedClusterForSelection = useMemo((): InventoryData | undefined => {
-    if (!vcenterMatchesSelection || selectedClusterId === ALL_CLUSTERS_ID) {
-      return undefined;
-    }
-    const existing = loadedClusters[selectedClusterId];
-    if (existing && Boolean(existing.infra || existing.vms)) {
-      return undefined;
-    }
-    return (
-      resolveEmbeddedClusterInventory(
-        scopedSubsetInventory,
-        selectedClusterId,
-      ) ?? resolveEmbeddedClusterInventory(aggregateFallback, selectedClusterId)
-    );
-  }, [
-    aggregateFallback,
-    loadedClusters,
-    scopedSubsetInventory,
-    selectedClusterId,
-    vcenterMatchesSelection,
-  ]);
-
-  const loadedClustersWithEmbedded = useMemo((): Record<
-    string,
-    InventoryData
-  > => {
-    if (!embeddedClusterForSelection) {
-      return loadedClusters;
-    }
-    return {
-      ...loadedClusters,
-      [selectedClusterId]: embeddedClusterForSelection,
-    };
-  }, [embeddedClusterForSelection, loadedClusters, selectedClusterId]);
 
   const applyLoadedCluster = (
     clusterId: string,
@@ -205,10 +165,6 @@ export const useReportV2InventoryScope = ({
 
     const existing = loadedClusters[selectedClusterId];
     if (existing && Boolean(existing.infra || existing.vms)) {
-      return;
-    }
-
-    if (embeddedClusterForSelection) {
       return;
     }
 
@@ -241,17 +197,6 @@ export const useReportV2InventoryScope = ({
         }
       }
 
-      const fallback =
-        resolveEmbeddedClusterInventory(
-          scopedSubsetInventory,
-          selectedClusterId,
-        ) ??
-        resolveEmbeddedClusterInventory(aggregateFallback, selectedClusterId);
-      if (fallback) {
-        applyLoadedCluster(selectedClusterId, fallback, cancelled);
-        return;
-      }
-
       if (!cancelled) {
         setClusterLoadError(
           await parseApiError(lastError, "Failed to load cluster inventory"),
@@ -265,13 +210,10 @@ export const useReportV2InventoryScope = ({
       cancelled = true;
     };
   }, [
-    aggregateFallback,
     assessmentsStore,
     assessmentId,
     enabled,
     loadedClusters,
-    scopedSubsetInventory,
-    embeddedClusterForSelection,
     selectedClusterId,
     selectedVcenterId,
     vcenterApiId,
@@ -279,12 +221,11 @@ export const useReportV2InventoryScope = ({
   ]);
 
   const selectedClusterHasPayload = Boolean(
-    embeddedClusterForSelection ||
-    (loadedClusters[selectedClusterId] &&
-      Boolean(
-        loadedClusters[selectedClusterId].infra ||
-        loadedClusters[selectedClusterId].vms,
-      )),
+    loadedClusters[selectedClusterId] &&
+    Boolean(
+      loadedClusters[selectedClusterId].infra ||
+      loadedClusters[selectedClusterId].vms,
+    ),
   );
 
   const vcenterInventoryLoading = Boolean(
@@ -306,34 +247,23 @@ export const useReportV2InventoryScope = ({
       return undefined;
     }
     if (!scopedVcenterApiId) {
-      return aggregateInventory;
+      return allVcentersAggregateInventory;
     }
     if (!vcenterResponse || !vcenterMatchesSelection) {
       return undefined;
     }
-    const clusterIds = mergeClusterIds(
-      clusterIdsFromVcenterV2(vcenterResponse),
-      clusterIdsFromReportInventory(scopedSubsetInventory),
-      clusterIdsFromReportInventory(
-        allowAggregateClusterFallback ? aggregateInventory : undefined,
-      ),
-    );
-    const loaded = clustersMatchSelection ? loadedClustersWithEmbedded : {};
-    const clustersForInventory = buildClustersMapWithEmbeddedFallback(
-      clusterIds,
+    const loaded = clustersMatchSelection ? loadedClusters : {};
+    const clustersForInventory = buildClustersMapForOptions(
+      clusterIdsForScope,
       loaded,
-      scopedSubsetInventory,
-      aggregateFallback,
     );
     return vcenterV2ToReportSource(vcenterResponse, clustersForInventory);
   }, [
-    aggregateFallback,
-    aggregateInventory,
-    allowAggregateClusterFallback,
+    allVcentersAggregateInventory,
+    clusterIdsForScope,
     clustersMatchSelection,
     enabled,
-    loadedClustersWithEmbedded,
-    scopedSubsetInventory,
+    loadedClusters,
     scopedVcenterApiId,
     vcenterMatchesSelection,
     vcenterResponse,
@@ -344,6 +274,7 @@ export const useReportV2InventoryScope = ({
 
   return {
     activeInventory,
+    clustersForOptions: clustersForSelection,
     inventoryLoading,
     vcenterLoadError,
     clusterLoadError: resolvedClusterLoadError,

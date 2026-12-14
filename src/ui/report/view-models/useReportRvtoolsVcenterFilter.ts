@@ -2,10 +2,12 @@ import type {
   AssessmentSubsetInventory,
   SubResource,
 } from "@openshift-migration-advisor/planner-sdk";
-import { useCallback, useMemo, useState } from "react";
+import { type MouseEvent, useCallback, useMemo, useState } from "react";
 
 import {
+  ALL_VMS_GROUP_ID,
   buildGroupViewModel,
+  fromGroupOptionId,
   type GroupViewModel,
 } from "../helpers/groupViewModel";
 import {
@@ -33,6 +35,10 @@ export const useReportRvtoolsVcenterFilter = ({
   rvtoolsVcenterFilterView: GroupViewModel;
   userSelectedRvtoolsVcenterSubsetId: string | null;
   selectRvtoolsVcenterSubset: (groupId: string) => void;
+  handleVcenterSelect: (
+    event: MouseEvent<Element, globalThis.MouseEvent> | undefined,
+    value: string | number | undefined,
+  ) => void;
   isVcenterSelectOpen: boolean;
   setVcenterSelectOpen: (open: boolean) => void;
 } => {
@@ -88,11 +94,26 @@ export const useReportRvtoolsVcenterFilter = ({
 
   const selectRvtoolsVcenterSubset = useCallback(
     (groupId: string) => {
-      setUserSelectedRvtoolsVcenterSubsetId(groupId);
+      setUserSelectedRvtoolsVcenterSubsetId(
+        groupId === ALL_VMS_GROUP_ID ? ALL_VMS_GROUP_ID : groupId,
+      );
       resetClusterSelection();
       setVcenterSelectOpen(false);
     },
     [resetClusterSelection],
+  );
+
+  const handleVcenterSelect = useCallback(
+    (
+      _event: MouseEvent<Element, globalThis.MouseEvent> | undefined,
+      value: string | number | undefined,
+    ) => {
+      if (value == null) {
+        return;
+      }
+      selectRvtoolsVcenterSubset(fromGroupOptionId(String(value)));
+    },
+    [selectRvtoolsVcenterSubset],
   );
 
   return {
@@ -102,6 +123,7 @@ export const useReportRvtoolsVcenterFilter = ({
     rvtoolsVcenterFilterView,
     userSelectedRvtoolsVcenterSubsetId,
     selectRvtoolsVcenterSubset,
+    handleVcenterSelect,
     isVcenterSelectOpen,
     setVcenterSelectOpen,
   };

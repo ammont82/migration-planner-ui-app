@@ -13,6 +13,7 @@ import {
 } from "@patternfly/react-core";
 import React from "react";
 
+import { getFlyoutAppendTo } from "../../../../lib/patternfly/flyoutAppendTo";
 import type { ClusterViewModel } from "../../helpers/clusterViewModel";
 import type { GroupViewModel } from "../../helpers/groupViewModel";
 import type { ClusterOption } from "./ClusterView";
@@ -24,6 +25,11 @@ const filterBarStyle = css`
 const scopeSummaryStyle = css`
   font-size: var(--pf-t--global--font--size--sm);
 `;
+
+/** Report tabs use overflow clipping; portaling avoids invisible select menus. */
+const filterSelectPopperProps = {
+  appendTo: getFlyoutAppendTo,
+};
 
 export interface ReportFilterBarProps {
   clusterView: ClusterViewModel;
@@ -82,6 +88,7 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
               <SplitItem>
                 <Select
                   isScrollable
+                  popperProps={filterSelectPopperProps}
                   isOpen={isViewingGroupSelectOpen}
                   selected={viewingGroupView.selectionId}
                   onSelect={onViewingGroupSelect}
@@ -129,9 +136,11 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
             <SplitItem>
               <Select
                 isScrollable
+                popperProps={filterSelectPopperProps}
                 isOpen={isVcenterSelectOpen}
                 selected={vcenterView.selectionId}
                 onSelect={onVcenterSelect}
+                shouldFocusToggleOnSelect
                 onOpenChange={(isOpen: boolean) => {
                   if (!vcenterView.groupSelectDisabled) {
                     onVcenterSelectOpenChange?.(isOpen);
@@ -165,9 +174,11 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
           <SplitItem>
             <Select
               isScrollable
+              popperProps={filterSelectPopperProps}
               isOpen={isClusterSelectOpen}
               selected={clusterView.selectionId}
               onSelect={onClusterSelect}
+              shouldFocusToggleOnSelect
               onOpenChange={(isOpen: boolean) => {
                 if (!clusterSelectDisabled) {
                   onClusterSelectOpenChange(isOpen);

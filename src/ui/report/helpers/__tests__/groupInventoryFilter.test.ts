@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { makeInventoryV2 } from "../../../../test-utils/assessmentApiFixtures";
 import {
+  reportInventorySourceFromV2,
   resolveActiveInventory,
   resolveEffectiveGroupId,
 } from "../groupInventoryFilter";
@@ -133,6 +134,32 @@ describe("groupInventoryFilter", () => {
           clusters: { "Cluster-A": clusterA },
         },
       );
+    });
+  });
+
+  describe("reportInventorySourceFromV2", () => {
+    it("reads infra and vms nested under data.vcenter (discovery appliance shape)", () => {
+      const infra = createInfra(8);
+      const vms = {
+        total: 386,
+        totalMigratable: 386,
+        os: { Linux: 386 },
+      } as unknown as VMs;
+
+      const inventory = makeInventoryV2({
+        id: "vcenter-uuid",
+        data: {
+          vcenter: { infra, vms },
+          clusters: {},
+        } as unknown as InventoryData,
+      });
+
+      expect(reportInventorySourceFromV2(inventory)).toMatchObject({
+        vcenterId: "vcenter-uuid",
+        infra,
+        vms,
+        vcenter: { id: "vcenter-uuid", infra, vms },
+      });
     });
   });
 });

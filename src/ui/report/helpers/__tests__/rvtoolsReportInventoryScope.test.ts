@@ -69,5 +69,9 @@ describe("rvtoolsReportInventoryScope", () => {
 
     expect(resolveRvtoolsEffectiveVcenterSubsetId(subsets, "s2")).toBe("s2");
     expect(resolveRvtoolsScopedVcenterApiId(subsets, "s2")).toBe("vc-2");
+
+    expect(
+      resolveRvtoolsEffectiveVcenterSubsetId(subsets, ALL_VMS_GROUP_ID),
+    ).toBe(ALL_VMS_GROUP_ID);
   });
 });

@@ -66,6 +66,9 @@ export const resolveRvtoolsEffectiveVcenterSubsetId = (
   if (subsets.length === 1) {
     return subsets[0].id;
   }
+  if (userSelectedSubsetId === ALL_VMS_GROUP_ID) {
+    return ALL_VMS_GROUP_ID;
+  }
   if (userSelectedSubsetId !== null) {
     const isValid = subsets.some(
       (subset) => subset.id === userSelectedSubsetId,

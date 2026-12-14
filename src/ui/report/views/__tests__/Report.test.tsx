@@ -251,6 +251,7 @@ function makeBaseVm(
     vcenterFilterView: groupView,
     selectedVcenterScopeId: ALL_VMS_GROUP_ID,
     selectVcenterScope: vi.fn(),
+    handleVcenterSelect: vi.fn(),
     isVcenterSelectOpen: false,
     setVcenterSelectOpen: vi.fn(),
     inventoryScopeSummary: undefined,

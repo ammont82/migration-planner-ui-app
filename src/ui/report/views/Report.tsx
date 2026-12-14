@@ -113,6 +113,33 @@ const ReportContent: React.FC = () => {
     ? "Export is unavailable because this assessment has no VMs with host inventory."
     : "Export is unavailable because this cluster has no VMs.";
 
+  const showReportInventoryFilters =
+    vm.activeReportTab === "report" ||
+    vm.activeReportTab === INVENTORY_DETAILS_TAB;
+
+  const reportInventoryFilterBar = (
+    <ReportFilterBar
+      clusterView={vm.clusterView}
+      clusterSelectDisabled={vm.clusterSelectDisabled}
+      isClusterSelectOpen={vm.isClusterSelectOpen}
+      onClusterSelectOpenChange={vm.setClusterSelectOpen}
+      onClusterSelect={handleClusterSelect}
+      viewingGroupView={vm.viewingGroupView}
+      isViewingGroupSelectOpen={vm.isGroupSelectOpen}
+      onViewingGroupSelectOpenChange={vm.setGroupSelectOpen}
+      onViewingGroupSelect={(_event, value) => {
+        if (typeof value === "string") {
+          vm.selectGroup(fromGroupOptionId(value));
+        }
+      }}
+      vcenterView={vm.vcenterFilterView}
+      isVcenterSelectOpen={vm.isVcenterSelectOpen}
+      onVcenterSelectOpenChange={vm.setVcenterSelectOpen}
+      onVcenterSelect={vm.handleVcenterSelect}
+      viewingScopeSummary={vm.viewingScopeSummary}
+    />
+  );
+
   const hasTopPageAlerts =
     Boolean(vm.vcenterInventoryLoadError) ||
     Boolean(vm.clusterInventoryLoadError) ||
@@ -369,6 +396,12 @@ const ReportContent: React.FC = () => {
           />
         </Tabs>
 
+        {showReportInventoryFilters ? (
+          <Stack hasGutter>
+            <StackItem>{reportInventoryFilterBar}</StackItem>
+          </Stack>
+        ) : null}
+
         <TabContent
           eventKey="report"
           id="assessment-report-panel"
@@ -378,32 +411,6 @@ const ReportContent: React.FC = () => {
         >
           <TabContentBody>
             <Stack hasGutter>
-              <StackItem>
-                <ReportFilterBar
-                  clusterView={vm.clusterView}
-                  clusterSelectDisabled={vm.clusterSelectDisabled}
-                  isClusterSelectOpen={vm.isClusterSelectOpen}
-                  onClusterSelectOpenChange={vm.setClusterSelectOpen}
-                  onClusterSelect={handleClusterSelect}
-                  viewingGroupView={vm.viewingGroupView}
-                  isViewingGroupSelectOpen={vm.isGroupSelectOpen}
-                  onViewingGroupSelectOpenChange={vm.setGroupSelectOpen}
-                  onViewingGroupSelect={(_event, value) => {
-                    if (typeof value === "string") {
-                      vm.selectGroup(fromGroupOptionId(value));
-                    }
-                  }}
-                  vcenterView={vm.vcenterFilterView}
-                  isVcenterSelectOpen={vm.isVcenterSelectOpen}
-                  onVcenterSelectOpenChange={vm.setVcenterSelectOpen}
-                  onVcenterSelect={(_event, value) => {
-                    if (typeof value === "string") {
-                      vm.selectVcenterScope(fromGroupOptionId(value));
-                    }
-                  }}
-                  viewingScopeSummary={vm.viewingScopeSummary}
-                />
-              </StackItem>
               <StackItem>
                 {vm.isReportInventoryLoading && !vm.scopedClusterView ? (
                   <Bullseye>
@@ -443,32 +450,6 @@ const ReportContent: React.FC = () => {
         >
           <TabContentBody>
             <Stack hasGutter>
-              <StackItem>
-                <ReportFilterBar
-                  clusterView={vm.clusterView}
-                  clusterSelectDisabled={vm.clusterSelectDisabled}
-                  isClusterSelectOpen={vm.isClusterSelectOpen}
-                  onClusterSelectOpenChange={vm.setClusterSelectOpen}
-                  onClusterSelect={handleClusterSelect}
-                  viewingGroupView={vm.viewingGroupView}
-                  isViewingGroupSelectOpen={vm.isGroupSelectOpen}
-                  onViewingGroupSelectOpenChange={vm.setGroupSelectOpen}
-                  onViewingGroupSelect={(_event, value) => {
-                    if (typeof value === "string") {
-                      vm.selectGroup(fromGroupOptionId(value));
-                    }
-                  }}
-                  vcenterView={vm.vcenterFilterView}
-                  isVcenterSelectOpen={vm.isVcenterSelectOpen}
-                  onVcenterSelectOpenChange={vm.setVcenterSelectOpen}
-                  onVcenterSelect={(_event, value) => {
-                    if (typeof value === "string") {
-                      vm.selectVcenterScope(fromGroupOptionId(value));
-                    }
-                  }}
-                  viewingScopeSummary={vm.viewingScopeSummary}
-                />
-              </StackItem>
               <StackItem>
                 {vm.isReportInventoryLoading && !vm.scopedClusterView ? (
                   <Bullseye>

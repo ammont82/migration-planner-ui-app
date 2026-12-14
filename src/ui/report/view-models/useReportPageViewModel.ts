@@ -34,6 +34,7 @@ import {
   getAssessmentImportedMs,
 } from "../../../models/assessmentTimestamps";
 import type { SourceModel } from "../../../models/SourceModel";
+import { getSourceDataCollectedMs } from "../../../models/sourceTimestamps";
 import { isUploadedFileSourceType } from "../../assessment/helpers/assessmentSource";
 import { MAX_RVTOOLS_FILES } from "../../assessment/rvtools";
 import {
@@ -60,7 +61,10 @@ import {
 import {
   buildInventoryScopeCounts,
   buildViewingScopeCounts,
+  clusterCountFromInfra,
   formatReportScopeCounts,
+  hasResolvableClusterMetadata,
+  resolveClusterCountFromInventory,
 } from "../helpers/reportScopeSummary";
 import {
   isControlPlaneOnlyClusterMode,
@@ -272,6 +276,10 @@ export interface ReportPageViewModel {
   vcenterFilterView: GroupViewModel;
   selectedVcenterScopeId: string;
   selectVcenterScope: (subsetId: string) => void;
+  handleVcenterSelect: (
+    event: React.MouseEvent<Element, MouseEvent> | undefined,
+    value: string | number | undefined,
+  ) => void;
   isVcenterSelectOpen: boolean;
   setVcenterSelectOpen: (open: boolean) => void;
 
@@ -526,6 +534,7 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     scopedVcenterApiId,
     rvtoolsVcenterFilterView,
     selectRvtoolsVcenterSubset,
+    handleVcenterSelect,
     isVcenterSelectOpen,
     setVcenterSelectOpen,
   } = useReportRvtoolsVcenterFilter({
@@ -581,6 +590,7 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
 
   const {
     activeInventory: v2ScopedInventory,
+    clustersForOptions: v2ClustersForOptions,
     inventoryLoading,
     vcenterLoadError: vcenterInventoryLoadError,
     clusterLoadError: clusterInventoryLoadError,
@@ -590,8 +600,7 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     userSelectedClusterId,
     scopedVcenterApiId,
     scopedSubsetInventory: scopedRvtoolsSubsetInventory,
-    aggregateInventory: fullInventory,
-    allowAggregateClusterFallback: rvtoolsSubsetInventories.length <= 1,
+    allVcentersAggregateInventory: fullInventory,
     assessmentsStore,
   });
 
@@ -601,6 +610,13 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
 
   const { infra, vms, clusters, vcenterId, vcenterVersion } = useMemo(() => {
     const assessmentInventory = assessment?.data;
+    const scopedClusters =
+      activeInventory?.clusters &&
+      Object.keys(activeInventory.clusters).length > 0
+        ? activeInventory.clusters
+        : useV2ReportInventory
+          ? v2ClustersForOptions
+          : undefined;
     return {
       infra:
         activeInventory?.infra ||
@@ -610,7 +626,7 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
         activeInventory?.vms ||
         activeInventory?.vcenter?.vms ||
         assessmentInventory?.data.vms,
-      clusters: activeInventory?.clusters,
+      clusters: scopedClusters,
       vcenterId:
         activeInventory?.vcenterId ||
         activeInventory?.vcenter?.id ||
@@ -618,20 +634,19 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
       vcenterVersion:
         activeInventory?.vcenterVersion || assessmentInventory?.vcenterVersion,
     };
-  }, [activeInventory, assessment?.data]);
+  }, [
+    activeInventory,
+    assessment?.data,
+    useV2ReportInventory,
+    v2ClustersForOptions,
+  ]);
 
   const reportSummaryVms = assessment?.data?.data.vms;
 
-  const inventoryClusterCount = useMemo(() => {
-    const inventoryData = assessment?.data?.data;
-    if (!inventoryData || !("clusters" in inventoryData)) {
-      return 0;
-    }
-    const summaryClusters = inventoryData.clusters;
-    return summaryClusters && typeof summaryClusters === "object"
-      ? Object.keys(summaryClusters).length
-      : 0;
-  }, [assessment]);
+  const inventoryClusterCount = useMemo(
+    () => resolveClusterCountFromInventory(fullInventory),
+    [fullInventory],
+  );
 
   const totalVcenterCount = useMemo(() => {
     if (rvtoolsSubsetInventories.length > 0) {
@@ -643,12 +658,35 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
   const showVcenterFilter =
     useV2ReportInventory && rvtoolsSubsetInventories.length > 1;
 
+  const fetchV2ClusterCountForSummary =
+    useV2ReportInventory &&
+    inventoryClusterCount === 0 &&
+    rvtoolsSubsetInventories.length > 0;
+
   const allVcentersClusterCount = useRvtoolsAllVcentersClusterCount({
-    enabled: showVcenterFilter,
+    enabled: showVcenterFilter || fetchV2ClusterCountForSummary,
     assessmentId: id,
     subsets: rvtoolsSubsetInventories,
     assessmentsStore,
   });
+
+  const activeScopedClusterCount = useMemo(() => {
+    const fromClusterMap = clusters ? Object.keys(clusters).length : 0;
+    if (fromClusterMap > 0) {
+      return fromClusterMap;
+    }
+    return clusterCountFromInfra(infra);
+  }, [clusters, infra]);
+
+  const embeddedGroupClusterCount = useMemo(
+    () =>
+      countEmbeddedClustersAcrossSubsets(
+        rvtoolsSubsetInventories.length > 0
+          ? rvtoolsSubsetInventories
+          : subsetInventories,
+      ),
+    [rvtoolsSubsetInventories, subsetInventories],
+  );
 
   const reportSummaryClusterCount = useMemo(() => {
     if (inventoryClusterCount > 0) {
@@ -657,12 +695,30 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     if (allVcentersClusterCount != null && allVcentersClusterCount > 0) {
       return allVcentersClusterCount;
     }
-    return countEmbeddedClustersAcrossSubsets(rvtoolsSubsetInventories);
+    if (useV2ReportInventory && activeScopedClusterCount > 0) {
+      return activeScopedClusterCount;
+    }
+    if (embeddedGroupClusterCount > 0) {
+      return embeddedGroupClusterCount;
+    }
+    if (activeScopedClusterCount > 0) {
+      return activeScopedClusterCount;
+    }
+    return 0;
   }, [
+    activeScopedClusterCount,
     allVcentersClusterCount,
+    embeddedGroupClusterCount,
     inventoryClusterCount,
-    rvtoolsSubsetInventories,
+    useV2ReportInventory,
   ]);
+
+  const includeClusterCountInScopeSummary = useMemo(
+    () =>
+      reportSummaryClusterCount > 0 ||
+      hasResolvableClusterMetadata(fullInventory),
+    [fullInventory, reportSummaryClusterCount],
+  );
 
   const vcenterFilterView = useMemo(() => {
     if (!showVcenterFilter) {
@@ -744,13 +800,29 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
       vcenterCount: totalVcenterCount,
       clusterCount: reportSummaryClusterCount,
     });
-    return counts ? formatReportScopeCounts(counts) : undefined;
-  }, [reportSummaryClusterCount, reportSummaryVms?.total, totalVcenterCount]);
+    return counts
+      ? formatReportScopeCounts(counts, {
+          includeClusterCount: includeClusterCountInScopeSummary,
+        })
+      : undefined;
+  }, [
+    includeClusterCountInScopeSummary,
+    reportSummaryClusterCount,
+    reportSummaryVms?.total,
+    totalVcenterCount,
+  ]);
 
   // ---- Scoped cluster view -------------------------------------------------
   const isClusterScopedData = useCallback(
-    (view: ClusterViewModel): view is ClusterScopedView =>
-      Boolean(view.viewInfra && view.viewVms && view.cpuCores && view.ramGB),
+    (view: ClusterViewModel): view is ClusterScopedView => {
+      if (!view.viewInfra || !view.viewVms) {
+        return false;
+      }
+      const vmTotal = view.viewVms.total ?? 0;
+      const hostCount =
+        view.viewInfra.totalHosts ?? view.viewInfra.hosts?.length ?? 0;
+      return vmTotal > 0 || hostCount > 0;
+    },
     [],
   );
 
@@ -770,16 +842,20 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
       allClustersId: ALL_CLUSTERS_ID,
       clustersInScope: clusters,
     });
-    const clusterCount =
-      showVcenterFilter &&
-      rvtoolsEffectiveVcenterSubsetId === ALL_VMS_GROUP_ID &&
-      counts.clusterCount === 0 &&
-      reportSummaryClusterCount > 0
-        ? reportSummaryClusterCount
-        : counts.clusterCount;
-    return formatReportScopeCounts({ ...counts, clusterCount });
+    let clusterCount = counts.clusterCount;
+    if (clusterCount === 0 && reportSummaryClusterCount > 0) {
+      clusterCount =
+        selectedClusterId !== ALL_CLUSTERS_ID ? 1 : reportSummaryClusterCount;
+    }
+    const includeClusterCount =
+      clusterCount > 0 || includeClusterCountInScopeSummary;
+    return formatReportScopeCounts(
+      { ...counts, clusterCount },
+      { includeClusterCount },
+    );
   }, [
     clusters,
+    includeClusterCountInScopeSummary,
     reportSummaryClusterCount,
     rvtoolsEffectiveVcenterSubsetId,
     scopedClusterView?.viewVms?.total,
@@ -797,36 +873,26 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
 
   const canUseRecommendationTools = (clusterView.viewVms?.total ?? 0) > 0;
 
-  const canExportReport = useMemo((): boolean => {
-    const embeddedClusterMaps: Array<
-      Record<string, InventoryData> | undefined
-    > = [scopedRvtoolsSubsetInventory?.clusters];
-    if (rvtoolsSubsetInventories.length <= 1) {
-      embeddedClusterMaps.push(fullInventory?.clusters);
-    }
-    return canExportAssessmentReport({
-      viewInfra: clusterView.viewInfra,
-      viewVms: clusterView.viewVms,
-      scopedClusters: clusters,
-      embeddedClusterMaps,
-    });
-  }, [
-    clusterView.viewInfra,
-    clusterView.viewVms,
-    clusters,
-    fullInventory?.clusters,
-    rvtoolsSubsetInventories.length,
-    scopedRvtoolsSubsetInventory?.clusters,
-  ]);
+  const canExportReport = useMemo(
+    (): boolean =>
+      canExportAssessmentReport({
+        viewInfra: clusterView.viewInfra,
+        viewVms: clusterView.viewVms,
+        scopedClusters: clusters,
+      }),
+    [clusterView.viewInfra, clusterView.viewVms, clusters],
+  );
 
   // ---- Assessment timestamp captions ---------------------------------------
   const dataCollectedText = useMemo((): string => {
     if (!assessment) {
       return "-";
     }
-    const ms = getAssessmentDataCollectedMs(assessment);
+    const ms =
+      getAssessmentDataCollectedMs(assessment) ??
+      (source ? getSourceDataCollectedMs(source) : undefined);
     return ms !== undefined ? formatAssessmentDateTime(ms) : "-";
-  }, [assessment]);
+  }, [assessment, source]);
 
   const importedToConsoleText = useMemo((): string => {
     if (!assessment) {
@@ -938,6 +1004,7 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     vcenterFilterView,
     selectedVcenterScopeId: rvtoolsEffectiveVcenterSubsetId,
     selectVcenterScope: selectRvtoolsVcenterSubset,
+    handleVcenterSelect,
     isVcenterSelectOpen,
     setVcenterSelectOpen,
 

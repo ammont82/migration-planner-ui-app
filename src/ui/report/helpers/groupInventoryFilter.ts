@@ -7,6 +7,7 @@ import type {
 } from "@openshift-migration-advisor/planner-sdk";
 
 import { ALL_VMS_GROUP_ID } from "./groupViewModel";
+import { clusterPlaceholdersFromInfraHosts } from "./reportScopeSummary";
 
 export type ReportInventorySource = {
   infra?: Infra;
@@ -19,6 +20,7 @@ export type ReportInventorySource = {
 
 type InventoryDataWithClusters = InventoryData & {
   clusters?: Record<string, InventoryData>;
+  vcenter?: { id?: string; infra?: Infra; vms?: VMs };
 };
 
 /** Read the SDK inventory fields used by report views and exports. */
@@ -26,17 +28,25 @@ export const reportInventorySourceFromV2 = (
   inventory: InventoryV2,
 ): ReportInventorySource => {
   const embedded = inventory.data as InventoryDataWithClusters;
+  const infra = embedded.infra ?? embedded.vcenter?.infra;
+  const vms = embedded.vms ?? embedded.vcenter?.vms;
+  const embeddedClusters = embedded.clusters;
+  const clusters =
+    embeddedClusters && Object.keys(embeddedClusters).length > 0
+      ? embeddedClusters
+      : clusterPlaceholdersFromInfraHosts(infra);
+  const vcenterId = inventory.id ?? embedded.vcenter?.id;
   return {
-    vcenterId: inventory.id,
+    vcenterId,
     vcenterVersion: inventory.vcenterVersion,
     vcenter: {
-      id: inventory.id,
-      infra: inventory.data.infra,
-      vms: inventory.data.vms,
+      id: vcenterId,
+      infra,
+      vms,
     },
-    infra: inventory.data.infra,
-    vms: inventory.data.vms,
-    clusters: embedded.clusters,
+    infra,
+    vms,
+    clusters: Object.keys(clusters).length > 0 ? clusters : embeddedClusters,
   };
 };
 

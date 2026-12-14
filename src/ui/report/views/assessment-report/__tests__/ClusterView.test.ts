@@ -7,7 +7,11 @@ import type {
 } from "@openshift-migration-advisor/planner-sdk";
 import { describe, expect, it } from "vitest";
 
-import { ALL_CLUSTERS_ID, buildClusterViewModel } from "../ClusterView";
+import {
+  ALL_CLUSTERS_ID,
+  buildClusterViewModel,
+  emptyVmResourceBreakdown,
+} from "../ClusterView";
 
 const emptyBreakdown: VMResourceBreakdown = {
   total: 0,
@@ -143,5 +147,21 @@ describe("buildClusterViewModel", () => {
     expect(model.clusterOptions[0].label).toBe("All vSphere clusters");
     expect(model.clusterOptions[1].id).toBe("Cluster A");
     expect(model.clusterOptions[2].id).toBe("Cluster B");
+  });
+
+  it("defaults cpu and memory breakdowns when aggregate VMs omit them", () => {
+    const sparseVms = {
+      total: 12,
+      totalMigratable: 10,
+      os: { Linux: 12 },
+    } as unknown as VMs;
+
+    const model = buildClusterViewModel({
+      infra: baseInfra,
+      vms: sparseVms,
+    });
+
+    expect(model.cpuCores).toEqual(emptyVmResourceBreakdown);
+    expect(model.ramGB).toEqual(emptyVmResourceBreakdown);
   });
 });

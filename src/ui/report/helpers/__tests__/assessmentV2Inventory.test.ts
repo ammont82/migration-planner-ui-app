@@ -8,11 +8,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildClustersMapForOptions,
-  buildClustersMapWithEmbeddedFallback,
   clusterIdsFromReportInventory,
   clusterIdsFromVcenterV2,
   mergeClusterIds,
-  resolveEmbeddedClusterInventory,
   vcenterV2ToReportSource,
 } from "../assessmentV2Inventory";
 import type { ReportInventorySource } from "../groupInventoryFilter";
@@ -48,8 +46,8 @@ describe("assessmentV2Inventory", () => {
     ]);
   });
 
-  it("merges cluster ids from v2 response and embedded inventory", () => {
-    const snapshot: ReportInventorySource = {
+  it("merges cluster ids from v2 response and report inventory", () => {
+    const reportSource: ReportInventorySource = {
       clusters: {
         "cluster-snapshot": { vms: { total: 2 } as VMs } as InventoryData,
       },
@@ -57,26 +55,9 @@ describe("assessmentV2Inventory", () => {
     expect(
       mergeClusterIds(
         clusterIdsFromVcenterV2(vcenter),
-        clusterIdsFromReportInventory(snapshot),
+        clusterIdsFromReportInventory(reportSource),
       ),
     ).toEqual(["cluster-a", "cluster-b", "cluster-snapshot"]);
-  });
-
-  it("reads embedded cluster inventory from snapshot maps", () => {
-    const snapshot: ReportInventorySource = {
-      clusters: {
-        "cluster-snapshot": {
-          infra: { totalHosts: 1 } as Infra,
-          vms: { total: 2 } as VMs,
-        },
-      },
-    };
-    expect(
-      resolveEmbeddedClusterInventory(snapshot, "cluster-snapshot")?.vms?.total,
-    ).toBe(2);
-    expect(
-      resolveEmbeddedClusterInventory(snapshot, "missing"),
-    ).toBeUndefined();
   });
 
   it("builds cluster map with placeholders for unloaded clusters", () => {
@@ -86,26 +67,5 @@ describe("assessmentV2Inventory", () => {
 
     expect(map["cluster-a"]?.vms?.total).toBe(1);
     expect(map["cluster-b"]).toEqual({});
-  });
-
-  it("fills unloaded cluster slots from embedded snapshot inventory", () => {
-    const subset: ReportInventorySource = {
-      clusters: {
-        "cluster-b": {
-          infra: { totalHosts: 3 } as Infra,
-          vms: { total: 7 } as VMs,
-        },
-      },
-    };
-
-    const map = buildClustersMapWithEmbeddedFallback(
-      ["cluster-a", "cluster-b"],
-      {},
-      subset,
-    );
-
-    expect(map["cluster-a"]).toEqual({});
-    expect(map["cluster-b"]?.infra?.totalHosts).toBe(3);
-    expect(map["cluster-b"]?.vms?.total).toBe(7);
   });
 });

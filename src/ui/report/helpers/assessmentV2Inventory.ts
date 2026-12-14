@@ -44,32 +44,7 @@ export const buildClustersMapForOptions = (
   return map;
 };
 
-/**
- * Cluster map for report/export: API-loaded payloads plus embedded snapshot
- * clusters so aggregate views can detect exportable inventory before a cluster
- * is selected in the dropdown.
- */
-export const buildClustersMapWithEmbeddedFallback = (
-  clusterIds: string[],
-  loaded: Record<string, InventoryData>,
-  scopedSubsetInventory?: ReportInventorySource,
-  aggregateFallback?: ReportInventorySource,
-): Record<string, InventoryData> => {
-  const map = buildClustersMapForOptions(clusterIds, loaded);
-  for (const clusterId of clusterIds) {
-    if (!clusterInventoryHasPayload(map[clusterId])) {
-      const embedded =
-        resolveEmbeddedClusterInventory(scopedSubsetInventory, clusterId) ??
-        resolveEmbeddedClusterInventory(aggregateFallback, clusterId);
-      if (embedded) {
-        map[clusterId] = embedded;
-      }
-    }
-  }
-  return map;
-};
-
-/** Cluster ids from embedded assessment / subset snapshot inventory. */
+/** Cluster ids from subset / aggregate inventory (e.g. host-derived placeholders). */
 export const clusterIdsFromReportInventory = (
   inventory: ReportInventorySource | undefined,
 ): string[] => {
@@ -92,19 +67,4 @@ export const mergeClusterIds = (...idLists: string[][]): string[] => {
     }
   }
   return merged;
-};
-
-const clusterInventoryHasPayload = (data: InventoryData): boolean =>
-  Boolean(data.infra || data.vms);
-
-/** Snapshot cluster payload used when v2 per-cluster GET is unavailable. */
-export const resolveEmbeddedClusterInventory = (
-  inventory: ReportInventorySource | undefined,
-  clusterId: string,
-): InventoryData | undefined => {
-  const cluster = inventory?.clusters?.[clusterId];
-  if (!cluster || !clusterInventoryHasPayload(cluster)) {
-    return undefined;
-  }
-  return cluster;
 };

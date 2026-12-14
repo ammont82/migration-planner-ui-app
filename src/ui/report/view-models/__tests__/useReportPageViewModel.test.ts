@@ -1277,6 +1277,85 @@ describe("useReportPageViewModel", () => {
       ).toBeGreaterThan(1);
     });
 
+    it("enables cluster filter after a vCenter is selected on multi-vCenter RVTools reports", async () => {
+      let assessment = createAssessment("assessment-1", {
+        "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(5) },
+        "Cluster-B": { infra: createInfra(3, 3), vms: createVMs(7) },
+      });
+      assessment.sourceType = "rvtools";
+      assessment = assignSnapshots(assessment, [
+        {
+          createdAt: new Date(),
+          inventory: assessment.data ?? {
+            vcenterId: "aggregate",
+            clusters: {},
+          },
+          subsetInventories: [
+            {
+              id: "group-1",
+              name: "VC 1",
+              vcenterId: "vc-api-1",
+              vmsCount: 5,
+              createdAt: new Date(),
+              inventory: {
+                vcenterId: "vc-api-1",
+                clusters: {
+                  "Cluster-A": {
+                    infra: createInfra(2, 2),
+                    vms: createVMs(5),
+                  },
+                },
+              },
+            },
+            {
+              id: "group-2",
+              name: "VC 2",
+              vcenterId: "vc-api-2",
+              vmsCount: 7,
+              createdAt: new Date(),
+              inventory: {
+                vcenterId: "vc-api-2",
+                clusters: {
+                  "Cluster-B": {
+                    infra: createInfra(3, 3),
+                    vms: createVMs(7),
+                  },
+                },
+              },
+            },
+          ],
+        },
+      ]);
+      mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
+      mockAssessmentsStore.getVcenter.mockResolvedValue({
+        data: {
+          id: "vc-api-1",
+          data: {
+            infra: createInfra(2, 2),
+            vms: createVMs(5),
+          },
+        },
+        clusters: [{ id: "Cluster-A" }, { id: "Cluster-B" }],
+      });
+
+      const { result } = renderHook(() => useReportPageViewModel());
+
+      expect(result.current.selectedVcenterScopeId).toBe(ALL_VMS_GROUP_ID);
+      expect(result.current.clusterSelectDisabled).toBe(true);
+
+      act(() => {
+        result.current.selectVcenterScope("group-1");
+      });
+
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(result.current.selectedVcenterScopeId).toBe("group-1");
+      expect(result.current.clusterSelectDisabled).toBe(false);
+    });
+
     it("hides vCenter filter for single-vCenter RVTools assessments", () => {
       let assessment = createAssessment("assessment-1", {
         "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(10) },
@@ -1337,6 +1416,97 @@ describe("useReportPageViewModel", () => {
       mockAssessmentsStore.getSnapshot.mockReturnValue([]);
       const { result } = renderHook(() => useReportPageViewModel());
       expect(result.current.clusterCount).toBe(0);
+    });
+
+    it("uses clustersPerDatacenter for discovery appliances without embedded cluster maps", () => {
+      let assessment = createAssessment("assessment-1");
+      assessment.sourceType = "source";
+      const infraWithClusterTotals = createInfra(5, 5);
+      infraWithClusterTotals.clustersPerDatacenter = [2, 1];
+      assessment = assignSnapshots(assessment, [
+        {
+          createdAt: new Date(),
+          inventory: {
+            vcenterId: "vcenter-1",
+            vcenter: {
+              infra: infraWithClusterTotals,
+              vms: createVMs(386),
+            },
+            clusters: {},
+          },
+        },
+      ]);
+      mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
+
+      const { result } = renderHook(() => useReportPageViewModel());
+
+      expect(result.current.inventoryScopeSummary).toContain("3 clusters");
+      expect(result.current.viewingScopeSummary).toContain("3 clusters");
+    });
+
+    it("omits cluster counts when discovery inventory has VMs and hosts but no cluster metadata", () => {
+      let assessment = createAssessment("assessment-1");
+      assessment.sourceType = "source";
+      const infra = createInfra(8, 0);
+      infra.standaloneHostsDetected = false;
+      infra.hosts = Array.from({ length: 8 }, (_, index) => ({
+        id: `host-${index}`,
+        vendor: "HPE",
+        model: "ProLiant DL380 Gen10",
+        vmotionSupported: true,
+        storageVmotionSupported: true,
+      }));
+      assessment = assignSnapshots(assessment, [
+        {
+          createdAt: new Date(),
+          inventory: {
+            vcenterId: "502d878c-af91-4a6f-93e9-61c4a1986172",
+            vcenter: {
+              infra,
+              vms: createVMs(386),
+            },
+            clusters: {},
+          },
+        },
+      ]);
+      mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
+
+      const { result } = renderHook(() => useReportPageViewModel());
+
+      expect(result.current.clusterCount).toBe(0);
+      expect(result.current.inventoryScopeSummary).toBe("386 VMs - 1 vCenter");
+      expect(result.current.viewingScopeSummary).toBe("386 VMs - 1 vCenter");
+      expect(result.current.clusterSelectDisabled).toBe(true);
+      expect(result.current.scopedClusterView).toBeDefined();
+      expect(result.current.scopedClusterView?.viewVms?.total).toBe(386);
+    });
+
+    it("renders aggregate dashboard when VMs omit resource breakdown fields", () => {
+      let assessment = createAssessment("assessment-1");
+      assessment.sourceType = "source";
+      const infra = createInfra(8, 8);
+      const sparseVms = {
+        total: 386,
+        totalMigratable: 300,
+        os: { Linux: 386 },
+      } as unknown as VMs;
+      assessment = assignSnapshots(assessment, [
+        {
+          createdAt: new Date(),
+          inventory: {
+            vcenterId: "vcenter-1",
+            vcenter: { infra, vms: sparseVms },
+            clusters: {},
+          },
+        },
+      ]);
+      mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
+
+      const { result } = renderHook(() => useReportPageViewModel());
+
+      expect(result.current.scopedClusterView).toBeDefined();
+      expect(result.current.scopedClusterView?.cpuCores).toBeDefined();
+      expect(result.current.scopedClusterView?.viewInfra?.totalHosts).toBe(8);
     });
   });
 
@@ -1463,7 +1633,7 @@ describe("useReportPageViewModel", () => {
       expect(result.current.vms?.total).toBe(2);
     });
 
-    it("enables export when vCenter API omits hosts but scoped subset snapshot has cluster inventory", async () => {
+    it("enables export when vCenter API includes host inventory for the scoped aggregate view", async () => {
       let assessment = createAssessment("assessment-1");
       assessment.sourceType = "rvtools";
       assessment = assignSnapshots(assessment, [
@@ -1513,7 +1683,7 @@ describe("useReportPageViewModel", () => {
         data: {
           id: "vc-api-1",
           data: {
-            infra: createInfra(0, 0),
+            infra: createInfra(2, 2),
             vms: createVMs(5),
           },
         },
@@ -1533,7 +1703,7 @@ describe("useReportPageViewModel", () => {
       expect(result.current.canExportReport).toBe(true);
     });
 
-    it("enables export on aggregate cluster view when snapshot has cluster host inventory", async () => {
+    it("enables export on all-clusters view when vCenter API includes host inventory", async () => {
       let assessment = createAssessment("assessment-1");
       assessment.sourceType = "rvtools";
       assessment = assignSnapshots(assessment, [
@@ -1585,7 +1755,7 @@ describe("useReportPageViewModel", () => {
         data: {
           id: "vc-api-1",
           data: {
-            infra: createInfra(0, 0),
+            infra: createInfra(2, 2),
             vms: createVMs(12),
           },
         },
@@ -1601,6 +1771,64 @@ describe("useReportPageViewModel", () => {
       expect(result.current.selectedClusterId).toBe(ALL_CLUSTERS_ID);
       expect(result.current.vms?.total).toBe(12);
       expect(result.current.canExportReport).toBe(true);
+    });
+
+    it("reflects v2 cluster metadata in inventory header and cluster filter for a single vCenter", async () => {
+      let assessment = createAssessment("assessment-1");
+      assessment.sourceType = "rvtools";
+      assessment = assignSnapshots(assessment, [
+        {
+          createdAt: new Date(),
+          inventory: {
+            vcenterId: "aggregate",
+            vcenter: {
+              infra: createInfra(5, 5),
+              vms: createVMs(205),
+            },
+            clusters: {},
+          },
+          subsetInventories: [
+            {
+              id: "group-1",
+              name: "VC 1",
+              vcenterId: "vc-api-1",
+              vmsCount: 205,
+              createdAt: new Date(),
+              inventory: {
+                vcenterId: "vc-api-1",
+                clusters: {},
+              },
+            },
+          ],
+        },
+      ]);
+      mockAssessmentsStore.getSnapshot.mockReturnValue([assessment]);
+      mockAssessmentsStore.getVcenter.mockResolvedValue({
+        data: {
+          id: "vc-api-1",
+          data: {
+            infra: createInfra(5, 5),
+            vms: createVMs(205),
+          },
+        },
+        clusters: [{ id: "domain-c34" }],
+      });
+
+      const { result } = renderHook(() => useReportPageViewModel());
+
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(result.current.inventoryScopeSummary).toContain("1 cluster");
+      expect(result.current.viewingScopeSummary).toContain("1 cluster");
+      expect(result.current.clusterSelectDisabled).toBe(false);
+      expect(
+        result.current.clusterView.clusterOptions.some(
+          (option) => option.id === "domain-c34",
+        ),
+      ).toBe(true);
     });
   });
 });

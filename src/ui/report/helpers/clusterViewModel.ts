@@ -12,6 +12,14 @@ export type ClusterOption = { id: string; label: string };
 /** Report filter value for the vCenter-wide aggregate (all clusters). */
 export const ALL_CLUSTERS_ID = "all";
 
+/** Default breakdown when discovery payloads include VM totals but omit histogram fields. */
+export const emptyVmResourceBreakdown: VMResourceBreakdown = {
+  total: 0,
+  totalForMigratable: 0,
+  totalForMigratableWithWarnings: 0,
+  totalForNotMigratable: 0,
+};
+
 /**
  * Map the report cluster filter to the API `clusterId`.
  *
@@ -117,8 +125,8 @@ export const buildClusterViewModel = ({
     return {
       viewInfra: infra,
       viewVms: vms,
-      cpuCores: vms?.cpuCores,
-      ramGB: vms?.ramGB,
+      cpuCores: vms?.cpuCores ?? emptyVmResourceBreakdown,
+      ramGB: vms?.ramGB ?? emptyVmResourceBreakdown,
       nicCount: vms?.nicCount,
       viewClusters: clusters,
       isAggregateView: true,
@@ -138,8 +146,8 @@ export const buildClusterViewModel = ({
   return {
     viewInfra: clusterInfra,
     viewVms: clusterVms,
-    cpuCores: clusterVms?.cpuCores,
-    ramGB: clusterVms?.ramGB,
+    cpuCores: clusterVms?.cpuCores ?? emptyVmResourceBreakdown,
+    ramGB: clusterVms?.ramGB ?? emptyVmResourceBreakdown,
     nicCount: clusterVms?.nicCount,
     viewClusters: clusterData
       ? { [effectiveSelection]: clusterData }

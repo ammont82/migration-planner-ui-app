@@ -7,6 +7,7 @@ export {
   ALL_CLUSTERS_ID,
   buildClusterViewModel,
   compareClustersByVmCount,
+  emptyVmResourceBreakdown,
   getClusterOptions,
   toApiClusterId,
 } from "../../helpers/clusterViewModel";

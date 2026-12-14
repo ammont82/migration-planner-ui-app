@@ -1,6 +1,8 @@
 import "@testing-library/jest-dom";
 
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { makeInventoryV2 } from "../../../../../test-utils/assessmentApiFixtures";
@@ -31,6 +33,14 @@ const viewingGroupView = buildGroupViewModel({
 const vcenterView = buildGroupViewModel({
   labelMode: "vcenter",
   subsetInventories: [
+    {
+      id: "vcenter-1",
+      name: "First VC",
+      vcenterId: "vcenter-1",
+      vmsCount: 8,
+      createdAt: new Date("2026-06-29T12:00:00.000Z"),
+      inventory: makeInventoryV2({ id: "vcenter-1" }),
+    },
     {
       id: "group-2",
       name: "Second VC",
@@ -99,5 +109,27 @@ describe("ReportFilterBar", () => {
 
     expect(screen.getByText(/Viewing group:/)).toBeInTheDocument();
     expect(screen.getByText("Coming soon")).toBeInTheDocument();
+  });
+
+  it("opens the vCenter select menu when the toggle is clicked", async () => {
+    const user = userEvent.setup();
+
+    const StatefulFilterBar = () => {
+      const [isVcenterSelectOpen, setVcenterSelectOpen] = useState(false);
+      return (
+        <ReportFilterBar
+          {...defaultProps}
+          isVcenterSelectOpen={isVcenterSelectOpen}
+          onVcenterSelectOpenChange={setVcenterSelectOpen}
+        />
+      );
+    };
+
+    render(<StatefulFilterBar />);
+
+    await user.click(screen.getByRole("button", { name: "All vCenters" }));
+
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    expect(screen.getAllByRole("option")).toHaveLength(3);
   });
 });
