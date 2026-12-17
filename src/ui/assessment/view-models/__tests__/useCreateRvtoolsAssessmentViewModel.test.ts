@@ -7,9 +7,13 @@ import {
   JOB_POLLING_INTERVAL,
   type JobsStoreState,
 } from "../../../../data/stores/JobsStore";
-import { useCreateRVToolsAssessmentViewModel } from "../useCreateRvtoolsAssessmentViewModel";
+import {
+  RVTOOL_MODAL_IS_OPEN_PARAM,
+  useCreateRVToolsAssessmentViewModel,
+} from "../useCreateRvtoolsAssessmentViewModel";
 
 const mockNavigate = vi.fn();
+let mockSearch = "";
 let mockJobsStore: {
   cancelRVToolsJob: ReturnType<typeof vi.fn>;
   clearCreateError: ReturnType<typeof vi.fn>;
@@ -26,6 +30,7 @@ let jobsListeners: Set<() => void>;
 
 vi.mock("react-router-dom", () => ({
   useNavigate: () => mockNavigate,
+  useSearchParams: () => [new URLSearchParams(mockSearch)],
 }));
 
 vi.mock("@openshift-migration-advisor/ioc", () => ({
@@ -47,6 +52,7 @@ const makeFile = (name: string): File =>
 describe("useCreateRVToolsAssessmentViewModel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSearch = "";
     jobsStoreState = {
       currentJob: null,
       isCreating: false,
@@ -78,6 +84,14 @@ describe("useCreateRVToolsAssessmentViewModel", () => {
 
     act(() => result.current.closeRVtoolAssessmentModal());
     expect(result.current.isOpen).toBe(false);
+  });
+
+  it("opens the assessment modal when its URL parameter is present", () => {
+    mockSearch = RVTOOL_MODAL_IS_OPEN_PARAM;
+
+    const { result } = renderHook(() => useCreateRVToolsAssessmentViewModel());
+
+    expect(result.current.isOpen).toBe(true);
   });
 
   it("creates a job and starts polling after submission", async () => {

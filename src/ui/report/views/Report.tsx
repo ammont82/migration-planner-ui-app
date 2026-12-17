@@ -50,6 +50,7 @@ import {
   MANUAL_ENVIRONMENT_DETAILS_TAB,
 } from "./migration-recommendations/types";
 import { RvtoolsUploadWarning } from "./rvtools/RvtoolsUploadWarning";
+import { RVTOOL_MODAL_IS_OPEN_PARAM } from "../../assessment/view-models/useCreateRvtoolsAssessmentViewModel";
 
 const ReportContent: React.FC = () => {
   const vm = useReportPageViewModel();
@@ -310,7 +311,11 @@ const ReportContent: React.FC = () => {
                     </List>
                   </StackItem>
                   <StackItem>
-                    <Link to={routes.assessments}>Create a new assessment</Link>
+                    <Link
+                      to={`${routes.assessments}?${RVTOOL_MODAL_IS_OPEN_PARAM}=true`}
+                    >
+                      Create a new assessment
+                    </Link>
                   </StackItem>
                 </Stack>
               </Alert>

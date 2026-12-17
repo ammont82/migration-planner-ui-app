@@ -6,7 +6,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAsyncFn } from "react-use";
 
 import { Symbols } from "../../../config/Dependencies";
@@ -40,15 +40,20 @@ export interface CreateRVToolsAssessmentViewModel {
   filesStatusByKey: Record<string, FileStatus>;
 }
 
+export const RVTOOL_MODAL_IS_OPEN_PARAM = "rvtoolsModalIsOpen";
+
 export const useCreateRVToolsAssessmentViewModel =
   (): CreateRVToolsAssessmentViewModel => {
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
     const jobsStore = useInjection<IJobsStore>(Symbols.JobsStore);
     const jobState = useSyncExternalStore(
       jobsStore.subscribe.bind(jobsStore),
       jobsStore.getSnapshot.bind(jobsStore),
     );
-    const [isOpen, setIsOpen] = useState(false);
+    const [isOpen, setIsOpen] = useState(
+      searchParams.has(RVTOOL_MODAL_IS_OPEN_PARAM),
+    );
 
     const [submitState, submit] = useAsyncFn(
       async ({
@@ -182,6 +187,7 @@ export const useCreateRVToolsAssessmentViewModel =
       }
 
       void navigate(routes.assessmentReport(currentJob.assessmentId));
+      jobsStore.reset();
     }, [hasUnfinishedUploadFiles, jobState, jobsStore, navigate]);
 
     return {
