@@ -187,7 +187,6 @@ export const useCreateRVToolsAssessmentViewModel =
       }
 
       void navigate(routes.assessmentReport(currentJob.assessmentId));
-      jobsStore.reset();
     }, [hasUnfinishedUploadFiles, jobState, jobsStore, navigate]);
 
     return {

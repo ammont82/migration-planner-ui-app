@@ -30,6 +30,7 @@ import { Link } from "react-router-dom";
 
 import { themeTooltipFlyoutProps } from "../../../lib/patternfly/flyoutAppendTo";
 import { routes } from "../../../routing/Routes";
+import { RVTOOL_MODAL_IS_OPEN_PARAM } from "../../assessment/view-models/useCreateRvtoolsAssessmentViewModel";
 import { useUpdateRVToolsAssessmentViewModel } from "../../assessment/view-models/useUpdateRvtoolsAssessmentViewModel";
 import UpdateRvtoolsAssessmentModal from "../../assessment/views/create-rvtools/UpdateRvtoolsAssessmentModal";
 import { AppPage } from "../../core/components/AppPage";
@@ -50,7 +51,6 @@ import {
   MANUAL_ENVIRONMENT_DETAILS_TAB,
 } from "./migration-recommendations/types";
 import { RvtoolsUploadWarning } from "./rvtools/RvtoolsUploadWarning";
-import { RVTOOL_MODAL_IS_OPEN_PARAM } from "../../assessment/view-models/useCreateRvtoolsAssessmentViewModel";
 
 const ReportContent: React.FC = () => {
   const vm = useReportPageViewModel();
