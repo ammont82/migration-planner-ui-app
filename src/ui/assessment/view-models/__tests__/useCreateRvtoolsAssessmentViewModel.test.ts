@@ -3,10 +3,12 @@ import { JobStatus } from "@openshift-migration-advisor/planner-sdk";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Symbols } from "../../../../config/Dependencies";
 import {
   JOB_POLLING_INTERVAL,
   type JobsStoreState,
 } from "../../../../data/stores/JobsStore";
+import { makeAssessmentV2Summary } from "../../../../test-utils/assessmentApiFixtures";
 import {
   RVTOOL_MODAL_IS_OPEN_PARAM,
   useCreateRVToolsAssessmentViewModel,
@@ -14,6 +16,9 @@ import {
 
 const mockNavigate = vi.fn();
 let mockSearch = "";
+let mockAssessmentsStore: {
+  list: ReturnType<typeof vi.fn>;
+};
 let mockJobsStore: {
   cancelRVToolsJob: ReturnType<typeof vi.fn>;
   clearCreateError: ReturnType<typeof vi.fn>;
@@ -34,7 +39,8 @@ vi.mock("react-router-dom", () => ({
 }));
 
 vi.mock("@openshift-migration-advisor/ioc", () => ({
-  useInjection: () => mockJobsStore,
+  useInjection: (symbol: symbol) =>
+    symbol === Symbols.AssessmentsStore ? mockAssessmentsStore : mockJobsStore,
 }));
 
 const makeJob = (overrides: Partial<Job> = {}): Job => ({
@@ -53,6 +59,9 @@ describe("useCreateRVToolsAssessmentViewModel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSearch = "";
+    mockAssessmentsStore = {
+      list: vi.fn().mockResolvedValue([]),
+    };
     jobsStoreState = {
       currentJob: null,
       isCreating: false,
@@ -117,6 +126,62 @@ describe("useCreateRVToolsAssessmentViewModel", () => {
     });
     expect(mockJobsStore.stopPolling).toHaveBeenCalledOnce();
     expect(mockJobsStore.reset).toHaveBeenCalledOnce();
+  });
+
+  it("validates an owned assessment name against the current list before upload", async () => {
+    const { result } = renderHook(() => useCreateRVToolsAssessmentViewModel());
+    mockAssessmentsStore.list.mockResolvedValue([
+      makeAssessmentV2Summary({ name: "Existing assessment" }),
+    ]);
+
+    await expect(
+      result.current.validateForm({
+        name: "  Existing assessment  ",
+        consentChecked: true,
+        files: [makeFile("assessment.xlsx")],
+      }),
+    ).resolves.toEqual({
+      name: "An assessment with this name already exists.",
+    });
+    expect(mockAssessmentsStore.list).toHaveBeenCalledOnce();
+    expect(mockJobsStore.createRVToolsJob).not.toHaveBeenCalled();
+  });
+
+  it("does not treat another user's shared assessment as a duplicate", async () => {
+    mockAssessmentsStore.list.mockResolvedValue([
+      makeAssessmentV2Summary({
+        name: "Shared assessment",
+        sharing: {
+          isShared: true,
+          sharedWith: [],
+          sharedBy: { type: "user", id: "owner", name: "Owner" },
+        },
+      }),
+    ]);
+    const { result } = renderHook(() => useCreateRVToolsAssessmentViewModel());
+
+    await expect(
+      result.current.validateForm({
+        name: "Shared assessment",
+        consentChecked: true,
+        files: [makeFile("assessment.xlsx")],
+      }),
+    ).resolves.toEqual({});
+  });
+
+  it("returns a field error when assessments cannot be fetched", async () => {
+    mockAssessmentsStore.list.mockRejectedValue(new Error("Network failure"));
+    const { result } = renderHook(() => useCreateRVToolsAssessmentViewModel());
+
+    await expect(
+      result.current.validateForm({
+        name: "New assessment",
+        consentChecked: true,
+        files: [makeFile("assessment.xlsx")],
+      }),
+    ).resolves.toEqual({
+      name: "Unable to verify the assessment name. Please try again.",
+    });
   });
 
   it("waits for queued files before navigating to the assessment report", async () => {

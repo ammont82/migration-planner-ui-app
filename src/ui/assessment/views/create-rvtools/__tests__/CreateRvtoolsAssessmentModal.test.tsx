@@ -5,6 +5,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { CreateRvtoolsAssessmentModal } from "../CreateRvtoolsAssessmentModal";
+import type {
+  CreateRvtoolsAssessmentFormErrors,
+  CreateRvtoolsAssessmentFormValues,
+} from "../types";
 
 const makeFile = (name: string): File =>
   new File(["rvtools data"], name, {
@@ -17,10 +21,14 @@ const renderForm = (
     isLoading = false,
     onCancel = vi.fn(),
     onClose = vi.fn(),
+    validateForm = vi.fn().mockResolvedValue({}),
   }: {
     isLoading?: boolean;
     onCancel?: () => void;
     onClose?: () => void;
+    validateForm?: (
+      values: CreateRvtoolsAssessmentFormValues,
+    ) => Promise<CreateRvtoolsAssessmentFormErrors>;
   } = {},
 ) =>
   render(
@@ -30,6 +38,7 @@ const renderForm = (
       onCancel={onCancel}
       onClose={onClose}
       onSubmit={onSubmit}
+      validateForm={validateForm}
     />,
   );
 
@@ -82,6 +91,64 @@ describe("CreateRvtoolsAssessmentModal form", () => {
         name: "RVTools assessment",
         consentChecked: true,
         files,
+      });
+    });
+  });
+
+  it("shows a duplicate name error inline and submits after the name changes", async () => {
+    const onSubmit = vi.fn();
+    const validateForm = vi
+      .fn()
+      .mockResolvedValueOnce({
+        name: "An assessment with this name already exists.",
+      })
+      .mockResolvedValue({});
+    const user = userEvent.setup();
+    const { getByRole, getByText, queryByText } = renderForm(onSubmit, {
+      validateForm,
+    });
+    const nameInput = getByRole("textbox", { name: /Assessment name/i });
+    const fileInput = document.querySelector('input[type="file"][multiple]');
+    if (!(fileInput instanceof HTMLInputElement)) {
+      throw new Error("Multiple RVTools file input not found");
+    }
+
+    await user.upload(fileInput, makeFile("assessment.xlsx"));
+    await user.type(nameInput, "  Existing assessment  ");
+    await user.click(
+      getByRole("checkbox", {
+        name: /I agree to share aggregated data about my environment with Red Hat/i,
+      }),
+    );
+    const submitButton = getByRole("button", { name: /Create assessment/i });
+    await waitFor(() => expect(submitButton).toBeEnabled());
+    await user.click(submitButton);
+
+    await waitFor(() => {
+      expect(
+        getByText("An assessment with this name already exists."),
+      ).toBeInTheDocument();
+    });
+    expect(validateForm).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Existing assessment" }),
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await user.clear(nameInput);
+    await user.type(nameInput, "New assessment");
+    await waitFor(() => {
+      expect(
+        queryByText("An assessment with this name already exists."),
+      ).not.toBeInTheDocument();
+      expect(submitButton).toBeEnabled();
+    });
+    await user.click(submitButton);
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({
+        name: "New assessment",
+        consentChecked: true,
+        files: [expect.objectContaining({ name: "assessment.xlsx" })],
       });
     });
   });

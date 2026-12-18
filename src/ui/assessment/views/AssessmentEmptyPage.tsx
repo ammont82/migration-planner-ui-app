@@ -69,6 +69,7 @@ const AssessmentEmptyPageContent: React.FC = () => {
           onCancel={rvtoolsVm.onCancel}
           onClose={rvtoolsVm.closeRVtoolAssessmentModal}
           onSubmit={rvtoolsVm.onSubmit}
+          validateForm={rvtoolsVm.validateForm}
           onClearError={rvtoolsVm.onClearError}
           onFileRemoved={rvtoolsVm.onFileRemoved}
           isLoading={rvtoolsVm.isLoading}

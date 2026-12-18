@@ -29,7 +29,10 @@ import {
 } from "../../rvtools/constants";
 import { MultipleFilesInputFormGroup } from "../../rvtools/MultipleFilesInputFormGroup";
 import type { FileStatus } from "../../rvtools/types";
-import type { CreateRvtoolsAssessmentFormValues } from "./types";
+import type {
+  CreateRvtoolsAssessmentFormErrors,
+  CreateRvtoolsAssessmentFormValues,
+} from "./types";
 import { createRVToolValidationSchema } from "./validation";
 
 export interface CreateRvtoolsAssessmentModalProps {
@@ -37,6 +40,9 @@ export interface CreateRvtoolsAssessmentModalProps {
   onCancel: () => void;
   onClose: () => void;
   onSubmit?: (payload: CreateRvtoolsAssessmentFormValues) => void;
+  validateForm: (
+    values: CreateRvtoolsAssessmentFormValues,
+  ) => Promise<CreateRvtoolsAssessmentFormErrors>;
   onClearError?: () => void;
   onFileRemoved?: (file: File) => void;
   isLoading?: boolean;
@@ -54,6 +60,7 @@ export const CreateRvtoolsAssessmentModal: React.FC<
   onCancel,
   onClose,
   onSubmit,
+  validateForm,
   onClearError,
   onFileRemoved,
   isLoading = false,
@@ -73,9 +80,23 @@ export const CreateRvtoolsAssessmentModal: React.FC<
   const {
     formState: { errors: formErrors },
   } = methods;
-  const handleFormSubmit = (
+  const isFormBusy = isLoading || methods.formState.isSubmitting;
+  const handleFormSubmit = async (
     values: CreateRvtoolsAssessmentFormValues,
-  ): void => {
+  ): Promise<void> => {
+    const validationErrors = await validateForm(values);
+    const invalidFields = Object.keys(
+      validationErrors,
+    ) as (keyof CreateRvtoolsAssessmentFormValues)[];
+    if (invalidFields.length > 0) {
+      invalidFields.forEach((field) => {
+        methods.setError(field, {
+          type: "manual",
+          message: validationErrors[field],
+        });
+      });
+      return;
+    }
     onSubmit?.({
       name: values.name.trim(),
       consentChecked: values.consentChecked,
@@ -121,7 +142,7 @@ export const CreateRvtoolsAssessmentModal: React.FC<
                   label="Assessment name"
                   placeholder="Enter assessment name"
                   isRequired
-                  isDisabled={isLoading}
+                  isDisabled={isFormBusy}
                 />
 
                 <MultipleFilesInputFormGroup<CreateRvtoolsAssessmentFormValues>
@@ -145,7 +166,7 @@ export const CreateRvtoolsAssessmentModal: React.FC<
                     </Content>
                   }
                   isRequired
-                  isDisabled={isLoading}
+                  isDisabled={isFormBusy}
                   accept={RVTOOLS_ACCEPTED_MIME_TYPES}
                   filesStatusByKey={filesStatusByKey}
                   onClearError={onClearError}
@@ -178,7 +199,7 @@ export const CreateRvtoolsAssessmentModal: React.FC<
                         onChange={(_event, checked) => field.onChange(checked)}
                         onBlur={field.onBlur}
                         ref={field.ref}
-                        isDisabled={isLoading}
+                        isDisabled={isFormBusy}
                         aria-invalid={Boolean(formErrors.consentChecked)}
                         aria-describedby={
                           formErrors.consentChecked
@@ -209,8 +230,8 @@ export const CreateRvtoolsAssessmentModal: React.FC<
           variant="primary"
           type="submit"
           form={FORM_ID}
-          isDisabled={isLoading || !methods.formState.isValid}
-          isLoading={isLoading}
+          isDisabled={isFormBusy || !methods.formState.isValid}
+          isLoading={isFormBusy}
         >
           Create assessment
         </Button>

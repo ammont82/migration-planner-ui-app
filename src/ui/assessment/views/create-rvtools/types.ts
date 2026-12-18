@@ -4,6 +4,10 @@ export interface CreateRvtoolsAssessmentFormValues {
   files: File[];
 }
 
+export type CreateRvtoolsAssessmentFormErrors = Partial<
+  Record<keyof CreateRvtoolsAssessmentFormValues, string>
+>;
+
 export interface UpdateRvtoolsAssessmentFormValues {
   files: File[];
 }

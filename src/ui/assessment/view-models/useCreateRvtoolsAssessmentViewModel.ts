@@ -10,6 +10,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAsyncFn } from "react-use";
 
 import { Symbols } from "../../../config/Dependencies";
+import type { IAssessmentsStore } from "../../../data/stores/interfaces/IAssessmentsStore";
 import type { IJobsStore } from "../../../data/stores/interfaces/IJobsStore";
 import {
   JOB_POLLING_INTERVAL,
@@ -24,13 +25,19 @@ import { getFileKey } from "../rvtools/fileKey";
 import { formatRvtoolsBackendErrorMessage } from "../rvtools/formatters";
 import { getRVToolsFileUploadProgress } from "../rvtools/jobProgress";
 import type { FileStatus } from "../rvtools/types";
-import type { CreateRvtoolsAssessmentFormValues } from "../views/create-rvtools/types";
+import type {
+  CreateRvtoolsAssessmentFormErrors,
+  CreateRvtoolsAssessmentFormValues,
+} from "../views/create-rvtools/types";
 
 export interface CreateRVToolsAssessmentViewModel {
   isOpen: boolean;
   openRVtoolAssessmentModal: () => void;
   closeRVtoolAssessmentModal: () => void;
   onSubmit: (payload: CreateRvtoolsAssessmentFormValues) => void;
+  validateForm: (
+    values: CreateRvtoolsAssessmentFormValues,
+  ) => Promise<CreateRvtoolsAssessmentFormErrors>;
   onCancel: () => void;
   onClearError: () => void;
   onFileRemoved: (file: File) => void;
@@ -46,6 +53,9 @@ export const useCreateRVToolsAssessmentViewModel =
   (): CreateRVToolsAssessmentViewModel => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
+    const assessmentsStore = useInjection<IAssessmentsStore>(
+      Symbols.AssessmentsStore,
+    );
     const jobsStore = useInjection<IJobsStore>(Symbols.JobsStore);
     const jobState = useSyncExternalStore(
       jobsStore.subscribe.bind(jobsStore),
@@ -91,6 +101,28 @@ export const useCreateRVToolsAssessmentViewModel =
         void submit(payload);
       },
       [jobsStore, submit],
+    );
+
+    const validateForm = useCallback(
+      async ({
+        name,
+      }: CreateRvtoolsAssessmentFormValues): Promise<CreateRvtoolsAssessmentFormErrors> => {
+        try {
+          const assessments = await assessmentsStore.list();
+          const hasOwnedName = assessments.some(
+            (assessment) =>
+              assessment.name === name.trim() && !assessment.sharing?.sharedBy,
+          );
+          return hasOwnedName
+            ? { name: "An assessment with this name already exists." }
+            : {};
+        } catch {
+          return {
+            name: "Unable to verify the assessment name. Please try again.",
+          };
+        }
+      },
+      [assessmentsStore],
     );
 
     const openRVtoolAssessmentModal = useCallback((): void => {
@@ -195,6 +227,7 @@ export const useCreateRVToolsAssessmentViewModel =
       closeRVtoolAssessmentModal,
       onCancel,
       onSubmit,
+      validateForm,
       onClearError,
       onFileRemoved,
       isLoading,
