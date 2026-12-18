@@ -190,7 +190,7 @@ describe("JobsStore", () => {
     store.stopPolling();
   });
 
-  it("preserves partial assessment id when a later file fails during create", async () => {
+  it("keeps the created assessment when a later file fails", async () => {
     const fileA = new File([], "a.xlsx");
     const fileB = new File([], "b.xlsx");
     const createJob = makeJob({ id: 1, status: JobStatus.Parsing });
@@ -206,7 +206,7 @@ describe("JobsStore", () => {
       makeJob({
         id: 1,
         status: JobStatus.Completed,
-        assessmentId: "assessment-partial",
+        assessmentId: "assessment-id",
       }),
     );
     await vi.advanceTimersByTimeAsync(1000);
@@ -216,14 +216,13 @@ describe("JobsStore", () => {
         id: 2,
         status: JobStatus.Failed,
         error: "not a valid zip file",
-        assessmentId: "assessment-partial",
+        assessmentId: "assessment-id",
       }),
     );
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(store.getSnapshot().rvtoolsPartialAssessmentId).toBe(
-      "assessment-partial",
-    );
+    expect(store.getSnapshot().currentJob?.assessmentId).toBe("assessment-id");
+    expect(store.getSnapshot().currentJob?.status).toBe(JobStatus.Completed);
     expect(store.getSnapshot().rvtoolsUpload?.results[1]?.status).toBe(
       "invalid",
     );

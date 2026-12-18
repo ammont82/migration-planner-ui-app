@@ -34,11 +34,6 @@ export type JobsStoreState = {
   isCreating: boolean;
   createError?: Error;
   rvtoolsUpload?: RvtoolsUploadState;
-  /**
-   * When a multi-file create fails after the assessment exists, remaining files
-   * should be appended to this assessment instead of starting a new create.
-   */
-  rvtoolsPartialAssessmentId?: string;
 };
 
 type RvtoolsUploadFlow = "create" | "append";
@@ -207,19 +202,13 @@ export class JobsStore
     this.clearRvtoolsUploadQueue();
 
     if (validCount > 0 && assessmentId) {
-      const updates: Partial<JobsStoreState> = {
+      this.setState({
         currentJob: {
           id: lastJobId,
           status: JobStatus.Completed,
           assessmentId,
         },
-      };
-      if (invalidCount > 0) {
-        updates.rvtoolsPartialAssessmentId = assessmentId;
-      } else {
-        updates.rvtoolsPartialAssessmentId = undefined;
-      }
-      this.setState(updates);
+      });
       return;
     }
 
@@ -280,7 +269,6 @@ export class JobsStore
     lastJob: Job,
   ): Promise<void> {
     this.markRvtoolsFileInvalid(failedIndex, errorMessage);
-    this.preservePartialAssessmentIfNeeded();
 
     const assessmentId =
       this.rvtoolsAssessmentId ?? lastJob.assessmentId ?? undefined;
@@ -335,19 +323,6 @@ export class JobsStore
     }
 
     this.finalizeRvtoolsUploadSession(lastJob);
-  }
-
-  private preservePartialAssessmentIfNeeded(): void {
-    if (this.rvtoolsFlow !== "create") {
-      return;
-    }
-    const assessmentId =
-      this.rvtoolsAssessmentId ??
-      this.state.currentJob?.assessmentId ??
-      undefined;
-    if (assessmentId) {
-      this.setState({ rvtoolsPartialAssessmentId: assessmentId });
-    }
   }
 
   private async startRvtoolsJob(
@@ -580,7 +555,6 @@ export class JobsStore
       isCreating: false,
       createError: undefined,
       rvtoolsUpload: undefined,
-      rvtoolsPartialAssessmentId: undefined,
     });
   }
 
