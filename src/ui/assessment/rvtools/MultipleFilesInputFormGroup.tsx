@@ -176,13 +176,9 @@ export const MultipleFilesInputFormGroup = <TFieldValues extends FieldValues>({
                     }
                   }}
                   customFileHandler={() => undefined}
-                  progressValue={fileStatus?.progress ?? 0}
+                  progressValue={fileStatus?.progress ?? 100}
                   progressVariant={
-                    fileStatus?.status === "invalid"
-                      ? "danger"
-                      : fileStatus?.status === "valid"
-                        ? "success"
-                        : undefined
+                    fileStatus?.status === "invalid" ? "danger" : "success"
                   }
                   progressAriaLabel={`Upload progress for ${file.name}`}
                   progressAriaDescribedBy={
