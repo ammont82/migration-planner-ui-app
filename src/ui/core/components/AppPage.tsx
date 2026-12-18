@@ -36,7 +36,9 @@ export function AppPage({
     <div>
       <PageHeader
         title={title}
-        subtitle={<div className={subtitleStyle}>{subtitle}</div>}
+        subtitle={
+          subtitle ? <div className={subtitleStyle}>{subtitle}</div> : null
+        }
         actionMenu={headerActions}
         breadcrumbs={
           breadcrumbs && (

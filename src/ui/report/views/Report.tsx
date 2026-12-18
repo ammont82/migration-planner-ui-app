@@ -283,14 +283,9 @@ const ReportContent: React.FC = () => {
         }
       >
         <Stack hasGutter>
-          {vm.rvtoolsUploadFailures.length > 0 ? (
-            <StackItem>
-              <RvtoolsUploadWarning
-                failures={vm.rvtoolsUploadFailures}
-                onAddRvtoolsFiles={rvtoolsVm.openRVtoolAssessmentModal}
-              />
-            </StackItem>
-          ) : null}
+          <RvtoolsUploadWarning
+            onAddRvtoolsFiles={rvtoolsVm.openRVtoolAssessmentModal}
+          />
           {vm.hasMissingMetrics ? (
             <StackItem>
               <Alert

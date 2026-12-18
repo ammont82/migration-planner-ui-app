@@ -49,3 +49,13 @@ Use browser DevTools to monitor API requests:
 2. **Network Tab**: Monitor all network requests
 3. **Filter by API**: Look for calls to `/planner/api/v1`
 4. **Check Status**: Ensure 200 OK responses (not 404 or CORS errors)
+
+### 4. Preview the New Report
+
+In the browser DevTools console, enable the new report and then reload the page:
+
+```js
+localStorage.setItem("ff_new_report", "true");
+```
+
+The default experience, including production, stays on the legacy report until cutover.

@@ -13,6 +13,7 @@ import type {
   GetAssessmentClusterRequirementsStoredInputRequest,
   InitOverrideFunction,
   InventoryData,
+  InventoryV2,
   MigrationComplexityResponse,
   MigrationEstimationByComplexityResponse,
   MigrationEstimationResponse,
@@ -59,6 +60,12 @@ export interface IAssessmentsStore extends ExternalStore<
     cid: string,
     initOverrides?: RequestInit | InitOverrideFunction,
   ): Promise<InventoryData>;
+  getVcenterClusterAsInventoryV2(
+    id: string,
+    vid: string,
+    cid: string,
+    initOverrides?: RequestInit | InitOverrideFunction,
+  ): Promise<InventoryV2>;
   getById(id: string): AssessmentV2Summary | undefined;
   getEnhancementData(
     id: string,

@@ -126,6 +126,10 @@ vi.mock("../manual-environment/ManualEnvironmentDetailsPanel", () => ({
   ),
 }));
 
+vi.mock("../rvtools/RvtoolsUploadWarning", () => ({
+  RvtoolsUploadWarning: (): null => null,
+}));
+
 vi.mock("../../../assessment/views/CreateAssessmentModal", () => ({
   __esModule: true,
   default: (): React.ReactElement => (
@@ -274,7 +278,6 @@ function makeBaseVm(
     removeRvtoolsUploadResult: vi.fn(),
     canAppendRvtoolsFiles: false,
     rvtoolsPendingUploadBatches: [],
-    rvtoolsUploadFailures: [],
     isRvtoolsUploadWarningDismissed: () => false,
     dismissRvtoolsUploadWarning: vi.fn(),
     openAppendRvtoolsFromErrorReview: vi.fn(),

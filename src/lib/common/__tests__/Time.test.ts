@@ -372,9 +372,15 @@ describe("matchesTimestampFilterQuery", () => {
 // ---------------------------------------------------------------------------
 
 describe("formatAssessmentDateTime", () => {
-  it("returns '-' for missing or invalid values", () => {
+  it("returns '-' for missing values", () => {
     expect(formatAssessmentDateTime()).toBe("-");
+    expect(formatAssessmentDateTime(null)).toBe("-");
+    expect(formatAssessmentDateTime("")).toBe("-");
+  });
+
+  it("returns '-' for invalid dates", () => {
     expect(formatAssessmentDateTime("not-a-date")).toBe("-");
+    expect(formatAssessmentDateTime(new Date(NaN))).toBe("-");
   });
 
   it("formats a valid date", () => {
@@ -394,6 +400,19 @@ describe("formatAssessmentDateTime", () => {
     const iso = "2026-06-18T08:20:00.000Z";
     const ms = new Date(iso).getTime();
     expect(formatAssessmentDateTime(ms)).toBe(formatAssessmentDateTime(iso));
+  });
+
+  it("formats Date objects like ISO strings", () => {
+    const iso = "2026-06-18T08:20:00.000Z";
+    expect(formatAssessmentDateTime(new Date(iso))).toBe(
+      formatAssessmentDateTime(iso),
+    );
+  });
+
+  it("treats the Unix epoch as a valid timestamp", () => {
+    expect(formatAssessmentDateTime(0)).toBe(
+      formatAssessmentDateTime("1970-01-01T00:00:00.000Z"),
+    );
   });
 });
 

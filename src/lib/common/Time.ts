@@ -152,7 +152,7 @@ export function matchesTimestampFilterQuery(
 
 /** Long-form timestamp for assessment tables and report headers. */
 export function formatAssessmentDateTime(
-  when?: string | number | Date,
+  when?: string | number | Date | null,
 ): string {
   if (when == null || when === "") {
     return "-";

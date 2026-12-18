@@ -10,9 +10,9 @@ import {
 } from "@patternfly/react-core";
 import { PlusCircleIcon } from "@patternfly/react-icons";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
-import React, { useState } from "react";
+import React from "react";
 
-import type { RvtoolsFileUploadResult } from "../../../../data/stores/JobsStore";
+import { useRvtoolsUploadWarningViewModel } from "../../view-models/useRvtoolsUploadWarningViewModel";
 
 const errorTextStyle = css`
   color: var(--pf-t--global--text--color--status--danger--default);
@@ -20,70 +20,68 @@ const errorTextStyle = css`
 `;
 
 export type RvtoolsUploadWarningProps = {
-  failures: RvtoolsFileUploadResult[];
   onAddRvtoolsFiles: () => void;
 };
 
 export const RvtoolsUploadWarning: React.FC<RvtoolsUploadWarningProps> = ({
-  failures,
   onAddRvtoolsFiles,
 }) => {
-  const [isDismissed, setIsDismissed] = useState(false);
+  const vm = useRvtoolsUploadWarningViewModel();
 
-  if (isDismissed || failures.length === 0) {
+  if (!vm.isVisible) {
     return null;
   }
 
   return (
-    <Alert
-      variant="danger"
-      isInline
-      title="Some RVTools files couldn't be processed."
-      actionClose={
-        <AlertActionCloseButton onClose={() => setIsDismissed(true)} />
-      }
-    >
-      <Stack hasGutter>
-        <StackItem>
-          <Content component={ContentVariants.p}>
-            Files with errors were excluded from this upload.
-          </Content>
-        </StackItem>
-        <StackItem>
-          <Table aria-label="Failed RVTools uploads" variant="compact">
-            <Thead>
-              <Tr>
-                <Th modifier="wrap">File</Th>
-                <Th modifier="wrap">Error</Th>
-              </Tr>
-            </Thead>
-            <Tbody>
-              {failures.map((failure) => (
-                <Tr key={`${failure.fileName}:${failure.fileSize}`}>
-                  <Td dataLabel="File" modifier="breakWord">
-                    {failure.fileName}
-                  </Td>
-                  <Td dataLabel="Error" modifier="breakWord">
-                    <span className={errorTextStyle}>
-                      {failure.errorMessage}
-                    </span>
-                  </Td>
+    <StackItem>
+      <Alert
+        variant="danger"
+        isInline
+        title="Some RVTools files couldn't be processed."
+        actionClose={<AlertActionCloseButton onClose={vm.dismiss} />}
+      >
+        <Stack hasGutter>
+          <StackItem>
+            <Content component={ContentVariants.p}>
+              Files with errors were excluded from this upload.
+            </Content>
+          </StackItem>
+          <StackItem>
+            <Table aria-label="Failed RVTools uploads" variant="compact">
+              <Thead>
+                <Tr>
+                  <Th modifier="wrap">File</Th>
+                  <Th modifier="wrap">Error</Th>
                 </Tr>
-              ))}
-            </Tbody>
-          </Table>
-        </StackItem>
-        <StackItem>
-          <Button
-            variant="secondary"
-            icon={<PlusCircleIcon aria-hidden />}
-            onClick={onAddRvtoolsFiles}
-          >
-            Add RVTools files
-          </Button>
-        </StackItem>
-      </Stack>
-    </Alert>
+              </Thead>
+              <Tbody>
+                {vm.failures.map((failure) => (
+                  <Tr key={`${failure.fileName}:${failure.fileSize}`}>
+                    <Td dataLabel="File" modifier="breakWord">
+                      {failure.fileName}
+                    </Td>
+                    <Td dataLabel="Error" modifier="breakWord">
+                      <span className={errorTextStyle}>
+                        {failure.errorMessage}
+                      </span>
+                    </Td>
+                  </Tr>
+                ))}
+              </Tbody>
+            </Table>
+          </StackItem>
+          <StackItem>
+            <Button
+              variant="secondary"
+              icon={<PlusCircleIcon aria-hidden />}
+              onClick={onAddRvtoolsFiles}
+            >
+              Add RVTools files
+            </Button>
+          </StackItem>
+        </Stack>
+      </Alert>
+    </StackItem>
   );
 };
 

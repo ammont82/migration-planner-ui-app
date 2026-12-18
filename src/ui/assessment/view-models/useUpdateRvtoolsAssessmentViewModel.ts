@@ -33,7 +33,12 @@ export interface UpdateRVToolsAssessmentViewModel {
   hasError: boolean;
   errorMessage?: string;
   filesStatusByKey: Record<string, FileStatus>;
+  successMessage: string | null;
+  dismissSuccess: () => void;
 }
+
+const SUCCESS_MESSAGE =
+  "RVTools files were added. Report metrics have been updated.";
 
 export const useUpdateRVToolsAssessmentViewModel = (
   assessmentId: string | undefined,
@@ -47,6 +52,7 @@ export const useUpdateRVToolsAssessmentViewModel = (
     jobsStore.getSnapshot.bind(jobsStore),
   );
   const [isOpen, setIsOpen] = useState(false);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const [submitState, submit] = useAsyncFn(
     async ({ files: selectedFiles }: UpdateRvtoolsAssessmentFormValues) => {
@@ -77,6 +83,7 @@ export const useUpdateRVToolsAssessmentViewModel = (
     (payload: UpdateRvtoolsAssessmentFormValues): void => {
       jobsStore.stopPolling();
       jobsStore.reset();
+      setSuccessMessage(null);
       void submit(payload);
     },
     [jobsStore, submit],
@@ -98,6 +105,10 @@ export const useUpdateRVToolsAssessmentViewModel = (
     void jobsStore.cancelRVToolsJob();
     closeRVtoolAssessmentModal();
   }, [jobsStore, closeRVtoolAssessmentModal]);
+
+  const dismissSuccess = useCallback((): void => {
+    setSuccessMessage(null);
+  }, []);
 
   const onClearError = useCallback((): void => {
     jobsStore.clearCreateError();
@@ -173,8 +184,14 @@ export const useUpdateRVToolsAssessmentViewModel = (
       return;
     }
 
+    const results = jobState.rvtoolsUpload?.results ?? [];
+    const isFullSuccess = results.every((result) => result.status === "valid");
+
     const handleJobCompletion = async () => {
       await refreshAfterAppend();
+      if (isFullSuccess) {
+        setSuccessMessage(SUCCESS_MESSAGE);
+      }
       closeRVtoolAssessmentModal();
     };
 
@@ -193,5 +210,7 @@ export const useUpdateRVToolsAssessmentViewModel = (
     hasError,
     errorMessage,
     filesStatusByKey,
+    successMessage,
+    dismissSuccess,
   };
 };

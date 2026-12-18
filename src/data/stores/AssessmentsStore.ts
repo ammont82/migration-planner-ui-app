@@ -11,6 +11,7 @@ import {
   type EnhancementDataRequest,
   type GetAssessmentClusterRequirementsStoredInputRequest,
   type InventoryData,
+  type InventoryV2,
   ResponseError,
 } from "@openshift-migration-advisor/planner-sdk";
 import {
@@ -142,6 +143,20 @@ export class AssessmentsStore
   ): Promise<InventoryData> {
     try {
       return await this.api.getVcenterCluster({ id, vid, cid }, initOverrides);
+    } catch (err) {
+      throw await parseApiError(err, "Failed to fetch cluster inventory");
+    }
+  }
+
+  async getVcenterClusterAsInventoryV2(
+    id: string,
+    vid: string,
+    cid: string,
+    initOverrides?: RequestInit | InitOverrideFunction,
+  ): Promise<InventoryV2> {
+    try {
+      const data = await this.getVcenterCluster(id, vid, cid, initOverrides);
+      return { id: cid, data };
     } catch (err) {
       throw await parseApiError(err, "Failed to fetch cluster inventory");
     }
