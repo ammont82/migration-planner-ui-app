@@ -4,17 +4,11 @@ import {
   Dropdown,
   DropdownItem,
   DropdownList,
-  Flex,
-  FlexItem,
   MenuToggle,
   type MenuToggleElement,
   Truncate,
 } from "@patternfly/react-core";
-import {
-  RhUiConnectedIcon,
-  RhUiDocumentIcon,
-  RhUiEllipsisVerticalIcon,
-} from "@patternfly/react-icons";
+import { RhUiEllipsisVerticalIcon } from "@patternfly/react-icons";
 import {
   Table,
   TableText,
@@ -32,7 +26,7 @@ import {
   TIMESTAMP_COLUMN_HELP,
   TimestampTableCell,
 } from "../../core/components/TimestampTableCell";
-import { isUploadedFileSourceType } from "../helpers/assessmentSource";
+import { AssessmentSourceDisplay } from "./AssessmentSourceDisplay";
 
 const openAssistedInstaller = (): void => {
   const currentHost = window.location.hostname;
@@ -316,21 +310,7 @@ export const AssessmentsTable: React.FC<AssessmentsTableProps> = ({
             )}
             {isColumnVisible("Source") && (
               <Td dataLabel={Columns.Source}>
-                <Flex
-                  alignItems={{ default: "alignItemsCenter" }}
-                  gap={{ default: "gapXs" }}
-                >
-                  <FlexItem>
-                    {isUploadedFileSourceType(assessment.sourceType) ? (
-                      <RhUiDocumentIcon />
-                    ) : (
-                      <RhUiConnectedIcon />
-                    )}
-                  </FlexItem>
-                  <FlexItem>
-                    <Truncate content={assessment.source} />
-                  </FlexItem>
-                </Flex>
+                <AssessmentSourceDisplay sourceType={assessment.sourceType} />
               </Td>
             )}
             {isColumnVisible("Owner") && (

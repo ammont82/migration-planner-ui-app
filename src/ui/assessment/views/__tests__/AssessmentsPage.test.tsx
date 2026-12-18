@@ -163,11 +163,28 @@ afterEach(() => {
 });
 
 describe("AssessmentsPage Source column", () => {
-  it("shows Uploaded file for rvtools and inventory assessments", () => {
+  it("shows distinct source labels for rvtools, inventory, and connected source", () => {
     render(<AssessmentsPage assessments={assessments} />);
 
     const table = screen.getByRole("grid", { name: "Assessments table" });
-    expect(within(table).getAllByText("Uploaded file")).toHaveLength(3);
+    expect(within(table).getAllByText("Uploaded file")).toHaveLength(1);
+    expect(within(table).getAllByText("Manually uploaded")).toHaveLength(2);
+  });
+
+  it("shows Connected discovery appliance when list sourceType is source", () => {
+    const agentAssessment = makeAssessment({
+      id: "agent-a",
+      name: "Agent-backed assessment",
+      sourceType: "source",
+      sourceId: "src-1",
+    });
+
+    render(<AssessmentsPage assessments={[agentAssessment]} />);
+
+    const table = screen.getByRole("grid", { name: "Assessments table" });
+    expect(
+      within(table).getByText("Connected discovery appliance"),
+    ).toBeInTheDocument();
   });
 });
 
