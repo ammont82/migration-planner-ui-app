@@ -36,7 +36,7 @@
     "@patternfly/react-icons": "^6.7.0",
     "@patternfly/react-table": "^6.7.0",
     "@patternfly/react-tokens": "^6.7.0",
-    "@redhat-cloud-services/frontend-components": "^7.14.0",
+    "@redhat-cloud-services/frontend-components": "^7.15.0",
     "classnames": "^2.5.1",
     "html2canvas-pro": "^2.6.6",
     "jspdf": "^4.2.1",
