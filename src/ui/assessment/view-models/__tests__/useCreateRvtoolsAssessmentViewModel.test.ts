@@ -15,6 +15,7 @@ import {
 } from "../useCreateRvtoolsAssessmentViewModel";
 
 const mockNavigate = vi.fn();
+const mockSetSearchParams = vi.fn();
 let mockSearch = "";
 let mockAssessmentsStore: {
   list: ReturnType<typeof vi.fn>;
@@ -23,6 +24,7 @@ let mockJobsStore: {
   cancelRVToolsJob: ReturnType<typeof vi.fn>;
   clearCreateError: ReturnType<typeof vi.fn>;
   clearRvtoolsUploadResults: ReturnType<typeof vi.fn>;
+  clearTerminalJobState: ReturnType<typeof vi.fn>;
   createRVToolsJob: ReturnType<typeof vi.fn>;
   getSnapshot: ReturnType<typeof vi.fn>;
   reset: ReturnType<typeof vi.fn>;
@@ -30,17 +32,25 @@ let mockJobsStore: {
   stopPolling: ReturnType<typeof vi.fn>;
   subscribe: ReturnType<typeof vi.fn>;
 };
+let mockRvtoolsPersistenceStore: {
+  applyUploadOutcome: ReturnType<typeof vi.fn>;
+};
 let jobsStoreState: JobsStoreState;
 let jobsListeners: Set<() => void>;
 
 vi.mock("react-router-dom", () => ({
   useNavigate: () => mockNavigate,
-  useSearchParams: () => [new URLSearchParams(mockSearch)],
+  useSearchParams: () => [new URLSearchParams(mockSearch), mockSetSearchParams],
 }));
 
 vi.mock("@openshift-migration-advisor/ioc", () => ({
-  useInjection: (symbol: symbol) =>
-    symbol === Symbols.AssessmentsStore ? mockAssessmentsStore : mockJobsStore,
+  useInjection: (symbol: symbol) => {
+    if (symbol === Symbols.AssessmentsStore) return mockAssessmentsStore;
+    if (symbol === Symbols.RvtoolsReportPersistenceStore) {
+      return mockRvtoolsPersistenceStore;
+    }
+    return mockJobsStore;
+  },
 }));
 
 const makeJob = (overrides: Partial<Job> = {}): Job => ({
@@ -68,10 +78,14 @@ describe("useCreateRVToolsAssessmentViewModel", () => {
       createError: undefined,
     };
     jobsListeners = new Set();
+    mockRvtoolsPersistenceStore = {
+      applyUploadOutcome: vi.fn(),
+    };
     mockJobsStore = {
       cancelRVToolsJob: vi.fn().mockResolvedValue(null),
       clearCreateError: vi.fn(),
       clearRvtoolsUploadResults: vi.fn(),
+      clearTerminalJobState: vi.fn(),
       createRVToolsJob: vi.fn().mockResolvedValue(makeJob()),
       getSnapshot: vi.fn(() => jobsStoreState),
       reset: vi.fn(),
@@ -101,6 +115,26 @@ describe("useCreateRVToolsAssessmentViewModel", () => {
     const { result } = renderHook(() => useCreateRVToolsAssessmentViewModel());
 
     expect(result.current.isOpen).toBe(true);
+    expect(mockSetSearchParams).toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("opens the modal instead of redirecting when the URL parameter is present and a completed job exists", () => {
+    mockSearch = RVTOOL_MODAL_IS_OPEN_PARAM;
+    jobsStoreState = {
+      currentJob: makeJob({
+        status: JobStatus.Completed,
+        assessmentId: "assessment-1",
+      }),
+      isCreating: false,
+      createError: undefined,
+    };
+
+    const { result } = renderHook(() => useCreateRVToolsAssessmentViewModel());
+
+    expect(result.current.isOpen).toBe(true);
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockJobsStore.reset).toHaveBeenCalled();
   });
 
   it("creates a job and starts polling after submission", async () => {
@@ -200,10 +234,16 @@ describe("useCreateRVToolsAssessmentViewModel", () => {
       },
     };
 
-    renderHook(() => useCreateRVToolsAssessmentViewModel());
+    const { result } = renderHook(() => useCreateRVToolsAssessmentViewModel());
+    act(() => {
+      result.current.onSubmit({
+        name: "My assessment",
+        consentChecked: true,
+        files: [makeFile("first.xlsx"), makeFile("second.xlsx")],
+      });
+    });
 
     expect(mockNavigate).not.toHaveBeenCalled();
-    expect(mockJobsStore.stopPolling).not.toHaveBeenCalled();
 
     jobsStoreState = {
       ...jobsStoreState,
@@ -221,7 +261,14 @@ describe("useCreateRVToolsAssessmentViewModel", () => {
     await waitFor(() => {
       expect(mockNavigate).toHaveBeenCalledOnce();
     });
-    expect(mockJobsStore.stopPolling).toHaveBeenCalledOnce();
+    expect(mockJobsStore.stopPolling).toHaveBeenCalledTimes(2);
+    expect(mockRvtoolsPersistenceStore.applyUploadOutcome).toHaveBeenCalledWith(
+      "assessment-1",
+      jobsStoreState.rvtoolsUpload?.results,
+      "created",
+    );
+    expect(mockJobsStore.clearTerminalJobState).toHaveBeenCalled();
+    expect(mockJobsStore.reset).toHaveBeenCalledTimes(1);
   });
 
   it("remains loading while a queued file is being submitted", () => {

@@ -19,6 +19,8 @@ export interface IJobsStore extends ExternalStore<JobsStoreState> {
   clearCreateError(): void;
   clearRvtoolsUploadResults(): void;
   removeRvtoolsUploadResult(fileName: string, fileSize: number): void;
+  /** Clears terminal job state while keeping per-file upload results for the report. */
+  clearTerminalJobState(): void;
   reset(): void;
   startPolling(intervalMs: number): void;
   stopPolling(): void;
