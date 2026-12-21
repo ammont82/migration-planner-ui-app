@@ -493,6 +493,43 @@ describe("JobsStore", () => {
     expect(store.getSnapshot().createError).toBeUndefined();
   });
 
+  it("clearTerminalJobState keeps per-file upload results", async () => {
+    const job = makeJob({ status: JobStatus.Completed, assessmentId: "a-1" });
+    mockCreateJobSuccess(api, job);
+    await store.createRVToolsJob("t", testFiles());
+
+    store.clearTerminalJobState();
+
+    const snapshot = store.getSnapshot();
+    expect(snapshot.currentJob).toBeNull();
+    expect(snapshot.rvtoolsUpload?.results.length).toBeGreaterThan(0);
+  });
+
+  it("reset retires an in-flight create so its completion cannot repopulate state", async () => {
+    const file = testFiles()[0];
+    let resolveCreate: (job: Job) => void = () => undefined;
+    api.createRVToolsAssessmentV2 = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        }),
+    ) as JobApi["createRVToolsAssessmentV2"];
+
+    const createPromise = store.createRVToolsJob("t", [file]);
+    await Promise.resolve();
+
+    store.reset();
+    expect(store.getSnapshot().currentJob).toBeNull();
+
+    resolveCreate(
+      makeJob({ status: JobStatus.Completed, assessmentId: "stale" }),
+    );
+    await createPromise;
+
+    expect(store.getSnapshot().currentJob).toBeNull();
+    expect(store.getSnapshot().rvtoolsUpload).toBeUndefined();
+  });
+
   // -- subscribe / notify ---------------------------------------------------
 
   it("notifies subscribers on state changes", async () => {

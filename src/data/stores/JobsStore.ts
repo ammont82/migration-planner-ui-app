@@ -59,6 +59,8 @@ export class JobsStore
   private rvtoolsFlow: RvtoolsUploadFlow | undefined;
   /** Name for the active create flow (used when retrying create with the next file). */
   private rvtoolsCreateName: string | undefined;
+  /** Bumped on reset and when a new multi-file session starts; retires in-flight work. */
+  private activeRvtoolsSessionId = 0;
 
   constructor(api: JobApi) {
     super();
@@ -120,6 +122,7 @@ export class JobsStore
     files: File[],
     options: { flow: RvtoolsUploadFlow; assessmentId?: string },
   ): void {
+    this.activeRvtoolsSessionId++;
     this.rvtoolsAllFiles = [...files];
     this.pendingRvtoolsFiles = files.slice(1);
     this.rvtoolsFlow = options.flow;
@@ -179,6 +182,18 @@ export class JobsStore
     this.rvtoolsCreateName = undefined;
   }
 
+  private isRvtoolsSessionRetired(sessionId: number): boolean {
+    return sessionId !== this.activeRvtoolsSessionId;
+  }
+
+  private retireInFlightRvtoolsWork(): void {
+    this.activeRvtoolsSessionId++;
+    if (this.abortController) {
+      this.abortController.abort();
+      this.abortController = null;
+    }
+  }
+
   private countRvtoolsUploadResults(
     status: RvtoolsFileUploadResult["status"],
   ): number {
@@ -232,6 +247,7 @@ export class JobsStore
   private async startNextRvtoolsUpload(
     assessmentId: string,
     signal: AbortSignal,
+    sessionId: number,
   ): Promise<void> {
     const nextFile = this.pendingRvtoolsFiles.shift()!;
     const nextIndex = this.getActiveFileIndex();
@@ -241,10 +257,16 @@ export class JobsStore
       { id: assessmentId, file: nextFile },
       { signal },
     );
+    if (this.isRvtoolsSessionRetired(sessionId)) {
+      return;
+    }
     this.setState({ currentJob: nextJob });
   }
 
-  private async startNextRvtoolsCreate(signal: AbortSignal): Promise<void> {
+  private async startNextRvtoolsCreate(
+    signal: AbortSignal,
+    sessionId: number,
+  ): Promise<void> {
     const name = this.rvtoolsCreateName;
     if (!name || this.pendingRvtoolsFiles.length === 0) {
       this.finalizeRvtoolsUploadSession();
@@ -259,6 +281,9 @@ export class JobsStore
       { name, file: nextFile },
       { signal },
     );
+    if (this.isRvtoolsSessionRetired(sessionId)) {
+      return;
+    }
     this.setState({ currentJob: nextJob });
   }
 
@@ -267,7 +292,11 @@ export class JobsStore
     errorMessage: string,
     signal: AbortSignal,
     lastJob: Job,
+    sessionId: number,
   ): Promise<void> {
+    if (this.isRvtoolsSessionRetired(sessionId)) {
+      return;
+    }
     this.markRvtoolsFileInvalid(failedIndex, errorMessage);
 
     const assessmentId =
@@ -278,9 +307,9 @@ export class JobsStore
 
     if (assessmentId && this.pendingRvtoolsFiles.length > 0) {
       try {
-        await this.startNextRvtoolsUpload(assessmentId, signal);
+        await this.startNextRvtoolsUpload(assessmentId, signal, sessionId);
       } catch (err) {
-        if (!signal.aborted) {
+        if (!signal.aborted && !this.isRvtoolsSessionRetired(sessionId)) {
           const errorToStore = await parseApiError(
             err,
             "Failed to upload RVTools file",
@@ -291,6 +320,7 @@ export class JobsStore
             errorToStore.message,
             signal,
             lastJob,
+            sessionId,
           );
         }
       }
@@ -303,9 +333,9 @@ export class JobsStore
       this.pendingRvtoolsFiles.length > 0
     ) {
       try {
-        await this.startNextRvtoolsCreate(signal);
+        await this.startNextRvtoolsCreate(signal, sessionId);
       } catch (err) {
-        if (!signal.aborted) {
+        if (!signal.aborted && !this.isRvtoolsSessionRetired(sessionId)) {
           const errorToStore = await parseApiError(
             err,
             "Failed to create RVTools assessment",
@@ -316,12 +346,16 @@ export class JobsStore
             errorToStore.message,
             signal,
             lastJob,
+            sessionId,
           );
         }
       }
       return;
     }
 
+    if (this.isRvtoolsSessionRetired(sessionId)) {
+      return;
+    }
     this.finalizeRvtoolsUploadSession(lastJob);
   }
 
@@ -329,6 +363,7 @@ export class JobsStore
     request: (signal: AbortSignal) => Promise<Job>,
   ): Promise<Job | undefined> {
     this.cancelInProgress = false;
+    const sessionId = this.activeRvtoolsSessionId;
 
     if (this.abortController) {
       this.abortController.abort();
@@ -346,13 +381,20 @@ export class JobsStore
     try {
       const job = await request(controller.signal);
 
-      if (controller.signal.aborted) {
+      if (
+        controller.signal.aborted ||
+        this.isRvtoolsSessionRetired(sessionId)
+      ) {
         if (job?.id && !TERMINAL_JOB_STATUSES.includes(job.status)) {
           this.api.cancelJob({ id: job.id }).catch(() => undefined);
         }
         if (this.abortController === controller) {
           this.clearRvtoolsUploadQueue();
         }
+        return undefined;
+      }
+
+      if (this.isRvtoolsSessionRetired(sessionId)) {
         return undefined;
       }
 
@@ -367,6 +409,7 @@ export class JobsStore
             job.error || "Processing failed",
             controller.signal,
             job,
+            sessionId,
           );
         } else if (job.status === JobStatus.Completed) {
           const completedIndex = this.getActiveFileIndex();
@@ -384,9 +427,13 @@ export class JobsStore
                 await this.startNextRvtoolsUpload(
                   assessmentId,
                   controller.signal,
+                  sessionId,
                 );
               } catch (nextErr) {
-                if (!controller.signal.aborted) {
+                if (
+                  !controller.signal.aborted &&
+                  !this.isRvtoolsSessionRetired(sessionId)
+                ) {
                   const errorToStore = await parseApiError(
                     nextErr,
                     "Failed to upload RVTools file",
@@ -397,6 +444,7 @@ export class JobsStore
                     errorToStore.message,
                     controller.signal,
                     job,
+                    sessionId,
                   );
                 }
               }
@@ -407,9 +455,12 @@ export class JobsStore
               this.pendingRvtoolsFiles.length > 0
             ) {
               try {
-                await this.startNextRvtoolsCreate(controller.signal);
+                await this.startNextRvtoolsCreate(controller.signal, sessionId);
               } catch (nextErr) {
-                if (!controller.signal.aborted) {
+                if (
+                  !controller.signal.aborted &&
+                  !this.isRvtoolsSessionRetired(sessionId)
+                ) {
                   const errorToStore = await parseApiError(
                     nextErr,
                     "Failed to create RVTools assessment",
@@ -420,18 +471,24 @@ export class JobsStore
                     errorToStore.message,
                     controller.signal,
                     job,
+                    sessionId,
                   );
                 }
               }
               return job;
             }
           }
-          this.finalizeRvtoolsUploadSession(job);
+          if (!this.isRvtoolsSessionRetired(sessionId)) {
+            this.finalizeRvtoolsUploadSession(job);
+          }
         }
       }
       return job;
     } catch (err) {
-      if (controller.signal.aborted) {
+      if (
+        controller.signal.aborted ||
+        this.isRvtoolsSessionRetired(sessionId)
+      ) {
         if (this.abortController === controller) {
           this.clearRvtoolsUploadQueue();
         }
@@ -443,7 +500,10 @@ export class JobsStore
         "Failed to create RVTools job",
       );
 
-      if (this.abortController !== controller) {
+      if (
+        this.abortController !== controller ||
+        this.isRvtoolsSessionRetired(sessionId)
+      ) {
         return undefined;
       }
 
@@ -454,6 +514,7 @@ export class JobsStore
         errorToStore.message,
         controller.signal,
         { id: 0, status: JobStatus.Failed, error: errorToStore.message },
+        sessionId,
       );
       const activeJob = this.state.currentJob;
       if (activeJob && !TERMINAL_JOB_STATUSES.includes(activeJob.status)) {
@@ -548,7 +609,17 @@ export class JobsStore
     this.setState({ rvtoolsUpload: { results } });
   }
 
+  clearTerminalJobState(): void {
+    this.clearRvtoolsUploadQueue();
+    this.setState({
+      currentJob: null,
+      isCreating: false,
+      createError: undefined,
+    });
+  }
+
   reset(): void {
+    this.retireInFlightRvtoolsWork();
     this.clearRvtoolsUploadQueue();
     this.setState({
       currentJob: null,
@@ -568,9 +639,11 @@ export class JobsStore
       return;
     }
 
+    const sessionId = this.activeRvtoolsSessionId;
+
     try {
       const updated = await this.api.getJob({ id: currentJob.id }, { signal });
-      if (this.cancelInProgress) {
+      if (this.cancelInProgress || this.isRvtoolsSessionRetired(sessionId)) {
         return;
       }
 
@@ -581,6 +654,7 @@ export class JobsStore
           updated.error || "Processing failed",
           signal,
           updated,
+          sessionId,
         );
         return;
       }
@@ -601,9 +675,9 @@ export class JobsStore
           this.markRvtoolsFileValid(completedIndex);
 
           try {
-            await this.startNextRvtoolsUpload(assessmentId, signal);
+            await this.startNextRvtoolsUpload(assessmentId, signal, sessionId);
           } catch (err) {
-            if (!signal.aborted) {
+            if (!signal.aborted && !this.isRvtoolsSessionRetired(sessionId)) {
               console.error("Failed to upload next RVTools file:", err);
               const errorToStore = await parseApiError(
                 err,
@@ -615,6 +689,7 @@ export class JobsStore
                 errorToStore.message,
                 signal,
                 updated,
+                sessionId,
               );
             }
           }
@@ -633,11 +708,15 @@ export class JobsStore
         if (updated.assessmentId) {
           this.rvtoolsAssessmentId = updated.assessmentId;
         }
-        this.finalizeRvtoolsUploadSession(updated);
+        if (!this.isRvtoolsSessionRetired(sessionId)) {
+          this.finalizeRvtoolsUploadSession(updated);
+        }
         return;
       }
 
-      this.setState({ currentJob: updated });
+      if (!this.isRvtoolsSessionRetired(sessionId)) {
+        this.setState({ currentJob: updated });
+      }
     } catch (err) {
       if (signal.aborted) {
         return;
