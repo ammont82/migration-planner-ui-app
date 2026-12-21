@@ -250,6 +250,42 @@ describe("useReportPageViewModel2", () => {
     expect(result.current.reportDisplay?.scope).toBe("vcenter");
   });
 
+  it("keeps cluster display when the already-selected cluster is chosen again", async () => {
+    const vcenterInventory = makeInventoryV2({ id: "vc-1" });
+    const clusterInventory = makeInventoryV2({ id: "cluster-1" });
+    mockAssessmentDetails.current = new Map([
+      ["assessment-1", makeAssessmentV2({ id: "assessment-1" })],
+    ]);
+    mockAssessmentsStore.getVcenter.mockResolvedValue({
+      data: vcenterInventory,
+      clusters: [{ id: "cluster-1" }],
+    });
+    mockAssessmentsStore.getVcenterClusterAsInventoryV2.mockResolvedValue(
+      clusterInventory,
+    );
+
+    const { result } = renderHook(() => useReportPageViewModel2());
+    act(() => result.current.filters.onSelectVCenterOption("vc-1"));
+    await waitFor(() => {
+      expect(result.current.filters.clusterOptions).toHaveLength(2);
+    });
+    act(() => result.current.filters.onSelectClusterOption("cluster-1"));
+    await waitFor(() => {
+      expect(result.current.reportDisplay?.scope).toBe("cluster");
+    });
+
+    const clusterFetchCount =
+      mockAssessmentsStore.getVcenterClusterAsInventoryV2.mock.calls.length;
+
+    act(() => result.current.filters.onSelectClusterOption("cluster-1"));
+
+    expect(result.current.reportDisplay?.inventory).toBe(clusterInventory);
+    expect(result.current.isDisplayLoading).toBe(false);
+    expect(
+      mockAssessmentsStore.getVcenterClusterAsInventoryV2,
+    ).toHaveBeenCalledTimes(clusterFetchCount);
+  });
+
   it("does not show vCenter totals when a cluster request fails", async () => {
     mockAssessmentDetails.current = new Map([
       ["assessment-1", makeAssessmentV2({ id: "assessment-1" })],
