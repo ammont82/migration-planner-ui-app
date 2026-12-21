@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -12,6 +13,7 @@ import { useAsyncFn } from "react-use";
 import { Symbols } from "../../../config/Dependencies";
 import type { IAssessmentsStore } from "../../../data/stores/interfaces/IAssessmentsStore";
 import type { IJobsStore } from "../../../data/stores/interfaces/IJobsStore";
+import type { IRvtoolsReportPersistenceStore } from "../../../data/stores/interfaces/IRvtoolsReportPersistenceStore";
 import {
   JOB_POLLING_INTERVAL,
   TERMINAL_JOB_STATUSES,
@@ -52,11 +54,19 @@ export const RVTOOL_MODAL_IS_OPEN_PARAM = "rvtoolsModalIsOpen";
 export const useCreateRVToolsAssessmentViewModel =
   (): CreateRVToolsAssessmentViewModel => {
     const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const openCreateModalFromUrlRef = useRef(
+      searchParams.has(RVTOOL_MODAL_IS_OPEN_PARAM),
+    );
     const assessmentsStore = useInjection<IAssessmentsStore>(
       Symbols.AssessmentsStore,
     );
     const jobsStore = useInjection<IJobsStore>(Symbols.JobsStore);
+    const rvtoolsPersistenceStore =
+      useInjection<IRvtoolsReportPersistenceStore>(
+        Symbols.RvtoolsReportPersistenceStore,
+      );
+    const createNavigationPendingRef = useRef(false);
     const jobState = useSyncExternalStore(
       jobsStore.subscribe.bind(jobsStore),
       jobsStore.getSnapshot.bind(jobsStore),
@@ -73,6 +83,8 @@ export const useCreateRVToolsAssessmentViewModel =
         const job = await jobsStore.createRVToolsJob(name, selectedFiles);
         if (job) {
           jobsStore.startPolling(JOB_POLLING_INTERVAL);
+        } else {
+          createNavigationPendingRef.current = false;
         }
       },
       [jobsStore],
@@ -93,11 +105,14 @@ export const useCreateRVToolsAssessmentViewModel =
       (jobState.currentJob === null && submitState.loading) ||
       isJobProcessing ||
       hasUnfinishedUploadFiles;
+    const hasActiveRvtoolsWork =
+      jobState.isCreating || isJobProcessing || hasUnfinishedUploadFiles;
 
     const onSubmit = useCallback(
       (payload: CreateRvtoolsAssessmentFormValues): void => {
         jobsStore.stopPolling();
         jobsStore.reset();
+        createNavigationPendingRef.current = true;
         void submit(payload);
       },
       [jobsStore, submit],
@@ -127,6 +142,7 @@ export const useCreateRVToolsAssessmentViewModel =
 
     const openRVtoolAssessmentModal = useCallback((): void => {
       if (!isLoading) {
+        createNavigationPendingRef.current = false;
         jobsStore.stopPolling();
         jobsStore.reset();
       }
@@ -138,6 +154,7 @@ export const useCreateRVToolsAssessmentViewModel =
     }, []);
 
     const onCancel = useCallback((): void => {
+      createNavigationPendingRef.current = false;
       void jobsStore.cancelRVToolsJob();
       closeRVtoolAssessmentModal();
     }, [jobsStore, closeRVtoolAssessmentModal]);
@@ -194,9 +211,34 @@ export const useCreateRVToolsAssessmentViewModel =
     const hasError = Boolean(errorMessage);
 
     useEffect(() => {
+      if (openCreateModalFromUrlRef.current) {
+        openCreateModalFromUrlRef.current = false;
+        if (!hasActiveRvtoolsWork) {
+          createNavigationPendingRef.current = false;
+          jobsStore.stopPolling();
+          jobsStore.reset();
+        }
+        setIsOpen(true);
+        if (searchParams.has(RVTOOL_MODAL_IS_OPEN_PARAM)) {
+          setSearchParams(
+            (current) => {
+              const next = new URLSearchParams(current);
+              next.delete(RVTOOL_MODAL_IS_OPEN_PARAM);
+              return next;
+            },
+            { replace: true },
+          );
+        }
+        return;
+      }
+
       const { currentJob } = jobState;
 
       if (!currentJob) return;
+
+      if (!createNavigationPendingRef.current) {
+        return;
+      }
 
       if (!TERMINAL_JOB_STATUSES.includes(currentJob.status)) {
         return;
@@ -218,8 +260,28 @@ export const useCreateRVToolsAssessmentViewModel =
         return;
       }
 
-      void navigate(routes.assessmentReport(currentJob.assessmentId));
-    }, [hasUnfinishedUploadFiles, jobState, jobsStore, navigate]);
+      const assessmentId = currentJob.assessmentId;
+      const uploadResults = jobsStore.getSnapshot().rvtoolsUpload?.results;
+      if (uploadResults?.length) {
+        rvtoolsPersistenceStore.applyUploadOutcome(
+          assessmentId,
+          uploadResults,
+          "created",
+        );
+      }
+      createNavigationPendingRef.current = false;
+      void navigate(routes.assessmentReport(assessmentId));
+      jobsStore.clearTerminalJobState();
+    }, [
+      hasActiveRvtoolsWork,
+      hasUnfinishedUploadFiles,
+      jobState,
+      jobsStore,
+      navigate,
+      rvtoolsPersistenceStore,
+      searchParams,
+      setSearchParams,
+    ]);
 
     return {
       isOpen,
