@@ -193,6 +193,10 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
           (groupOption) => groupOption.id === selectedGroupId,
         ) ?? DEFAULT_GROUP_OPTION;
 
+      if (activeSelection.groupId === option.id) {
+        return;
+      }
+
       setSelection({
         assessmentId: id,
         groupId: option.id,
@@ -203,7 +207,7 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
       setLoadedCluster(undefined);
       setError(undefined);
     },
-    [groupOptions, id],
+    [activeSelection.groupId, groupOptions, id],
   );
 
   const vcenters = assessment?.vcenters ?? EMPTY_VCENTERS;
@@ -233,6 +237,10 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
           (vCenterOption) => vCenterOption.id === selectedVCenterId,
         ) ?? DEFAULT_VCENTER_OPTION;
 
+      if (activeSelection.vcenterId === option.id) {
+        return;
+      }
+
       setSelection({
         assessmentId: id,
         groupId: "all",
@@ -243,7 +251,7 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
       setLoadedCluster(undefined);
       setError(undefined);
     },
-    [id, vCenterOptions],
+    [activeSelection.vcenterId, id, vCenterOptions],
   );
 
   useEffect(() => {
@@ -316,6 +324,10 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
           (clusterOption) => clusterOption.id === selectedClusterId,
         ) ?? DEFAULT_CLUSTER_OPTION;
 
+      if (activeSelection.clusterId === option.id) {
+        return;
+      }
+
       setSelection((current) => ({
         ...(current.assessmentId === id ? current : defaultSelection(id)),
         clusterId: option.id,
@@ -323,7 +335,7 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
       setLoadedCluster(undefined);
       setError(undefined);
     },
-    [clusterOptions, id],
+    [activeSelection.clusterId, clusterOptions, id],
   );
 
   useEffect(() => {
