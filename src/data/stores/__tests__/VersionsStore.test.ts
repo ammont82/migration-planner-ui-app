@@ -88,4 +88,17 @@ describe("VersionsStore", () => {
 
     expect(listener).toHaveBeenCalled();
   });
+
+  it("uses stub version info in non-production when getInfo fails", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(api.getInfo).mockRejectedValue(new Error("ECONNREFUSED"));
+
+    const result = await store.getApiVersionInfo();
+
+    expect(result.agent.versionName).toBe("1.4.0");
+    expect(result.api.versionName).toBe("dev-stub");
+    warnSpy.mockRestore();
+    vi.unstubAllEnvs();
+  });
 });

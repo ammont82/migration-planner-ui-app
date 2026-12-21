@@ -33,6 +33,14 @@ vi.mock("../../view-models/EnvironmentPageContext", () => ({
 
 const mockDownloadAgentImage = vi.fn();
 
+vi.mock("../../view-models/useApplianceVersionViewModel", () => ({
+  useApplianceVersionViewModel: () => ({
+    displayVersion: "1.4.0",
+    isLoading: false,
+    releaseNotesUrl: "https://example.com/releases",
+  }),
+}));
+
 vi.mock("../../hooks/useAgentImageDownload", () => ({
   useAgentImageDownload: () => ({
     downloadAgentImage: mockDownloadAgentImage,
@@ -407,7 +415,7 @@ describe("SourcesTable — all status states", () => {
     const table = screen.getByRole("grid", { name: "Sources table" });
     const dataRow = within(table).getAllByRole("row")[1];
     const cells = within(dataRow).getAllByRole("cell");
-    expect(cells[2]).toHaveTextContent("Image downloaded");
+    expect(cells[2]).toHaveTextContent("Image version 1.4.0 downloaded");
   });
 
   it('shows "N/A" for the agent version of an uploaded-manually source', () => {
@@ -562,7 +570,9 @@ describe("SourcesTable — all status states", () => {
     const rows = within(table).getAllByRole("row");
 
     expect(within(rows[1]).getByText("Download pending")).toBeInTheDocument();
-    expect(within(rows[2]).getByText("Image downloaded")).toBeInTheDocument();
+    expect(
+      within(rows[2]).getByText("Image version 1.4.0 downloaded"),
+    ).toBeInTheDocument();
     expect(within(rows[3]).getByText("Up to date")).toBeInTheDocument();
   });
 
@@ -752,6 +762,14 @@ describe("SourcesTable — agent image download", () => {
 
     await openActionsForSource(user, "Production vCenter (up to date)");
     expect(screen.queryByText("Download agent image")).not.toBeInTheDocument();
+  });
+
+  it('shows "Download agent image" when update image was already downloaded', async () => {
+    const user = userEvent.setup();
+    render(<SourcesTable onAddEnvironment={vi.fn()} />);
+
+    await openActionsForSource(user, "Lab vCenter (image downloaded)");
+    expect(screen.getByText("Download agent image")).toBeInTheDocument();
   });
 
   it("invokes agent image download from the kebab action", async () => {

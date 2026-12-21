@@ -6,6 +6,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import { VersionStatus } from "../VersionStatus";
 
+vi.mock("../../view-models/useApplianceVersionViewModel", () => ({
+  useApplianceVersionViewModel: () => ({
+    displayVersion: "1.4.0",
+    isLoading: false,
+    releaseNotesUrl: "https://example.com/releases",
+  }),
+}));
+
 describe("VersionStatus", () => {
   it("shows connected update-available guidance without a download button", async () => {
     const user = userEvent.setup();
@@ -27,11 +35,11 @@ describe("VersionStatus", () => {
     await user.click(updateLabel);
     expect(screen.getByText(/Software Updates page/)).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Download image" }),
+      screen.queryByRole("button", { name: "Download update image" }),
     ).not.toBeInTheDocument();
   });
 
-  it("shows disconnected update-available with Download image", async () => {
+  it("shows disconnected update-available with version summary and download link", async () => {
     const user = userEvent.setup();
     const onDownload = vi.fn();
 
@@ -44,11 +52,37 @@ describe("VersionStatus", () => {
         agentVersionWarning="You previously downloaded version 1.2.0."
         applianceUpdateSupported
         onDownloadAgentImage={onDownload}
+        onDownloadOva={vi.fn()}
       />,
     );
 
     await user.click(screen.getByRole("button", { name: "Update available" }));
-    await user.click(screen.getByRole("button", { name: "Download image" }));
+    expect(
+      screen.getByText(
+        "Version 1.4.0 is available. Last downloaded version: 1.2.0.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/upload it on the Software updates page/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Generate a new OVA, then deploy it in your virtualization environment/i,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "View deployment instructions" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Generate updated OVA" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "View update instructions" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Download update image" }),
+    );
     expect(onDownload).toHaveBeenCalledTimes(1);
   });
 
@@ -73,7 +107,7 @@ describe("VersionStatus", () => {
 
   it("shows outdated with Generate new OVA file", async () => {
     const user = userEvent.setup();
-    const onGenerate = vi.fn();
+    const onDownloadOva = vi.fn();
 
     render(
       <VersionStatus
@@ -82,7 +116,7 @@ describe("VersionStatus", () => {
         isConnected
         agentVersionWarning="does not support in-place updates. Deploy a new OVA"
         applianceUpdateSupported={false}
-        onGenerateNewOva={onGenerate}
+        onDownloadOva={onDownloadOva}
       />,
     );
 
@@ -93,10 +127,13 @@ describe("VersionStatus", () => {
     await user.click(
       screen.getByRole("button", { name: "Generate new OVA file" }),
     );
-    expect(onGenerate).toHaveBeenCalledTimes(1);
+    expect(onDownloadOva).toHaveBeenCalledTimes(1);
   });
 
-  it('shows clickable "Image downloaded" when disconnected with agentVersion only', () => {
+  it('shows versioned "Image downloaded" label with re-download in popover', async () => {
+    const user = userEvent.setup();
+    const onDownload = vi.fn();
+
     render(
       <VersionStatus
         displayStatus="not-connected"
@@ -104,12 +141,22 @@ describe("VersionStatus", () => {
         isConnected={false}
         agentVersion="1.4.0"
         applianceUpdateSupported={null}
+        onDownloadAgentImage={onDownload}
       />,
     );
 
+    const trigger = screen.getByRole("button", {
+      name: "Image version 1.4.0 downloaded",
+    });
+    expect(trigger).toBeInTheDocument();
+    await user.click(trigger);
     expect(
-      screen.getByRole("button", { name: "Image downloaded" }),
+      screen.getByText(/Update image version 1.4.0 has been downloaded/),
     ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Download update image again" }),
+    );
+    expect(onDownload).toHaveBeenCalledTimes(1);
   });
 
   it("does not show a popover trigger for plain Up to date", () => {
