@@ -3,6 +3,7 @@ import type {
   AssessmentSubsetInventory,
   AssessmentV2,
   AssessmentVCenterV2,
+  InventoryData,
   InventoryV2,
 } from "@openshift-migration-advisor/planner-sdk";
 import {
@@ -18,7 +19,15 @@ import { useAsyncFn } from "react-use";
 import { Symbols } from "../../../config/Dependencies";
 import type { IAssessmentsStore } from "../../../data/stores/interfaces/IAssessmentsStore";
 import { parseApiError } from "../../../lib/common/ErrorParser";
+import {
+  buildClusterInventoryMapForOptions,
+  clusterIdsFromVcenterV2,
+  mergeClusterIds,
+  resolveGroupsInventoryForVcenter,
+} from "../helpers/assessmentV2Inventory";
+import { getClusterOptions } from "../helpers/clusterViewModel";
 import { getMissingMetrics } from "../helpers/GetMissingMetrics";
+import { reportInventorySourceFromV2 } from "../helpers/groupInventoryFilter";
 import type { ReportScopeCounts } from "../helpers/reportScopeSummary";
 import {
   type ReportContentTab,
@@ -45,6 +54,12 @@ interface LoadedCluster {
   vcenterId: string;
   clusterId: string;
   inventory: InventoryV2;
+}
+
+interface ClusterInventoriesForSort {
+  assessmentId: string;
+  vcenterId: string;
+  loaded: Record<string, InventoryData>;
 }
 
 interface FilterSelection {
@@ -108,6 +123,9 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
   // INVENTORIES
   const [loadedVCenter, setLoadedVCenter] = useState<LoadedVCenter>();
   const [loadedCluster, setLoadedCluster] = useState<LoadedCluster>();
+  const [clusterInventoriesForSort, setClusterInventoriesForSort] = useState<
+    ClusterInventoriesForSort | undefined
+  >();
 
   const [error, setError] = useState<Error>();
 
@@ -205,6 +223,7 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
       });
       setLoadedVCenter(undefined);
       setLoadedCluster(undefined);
+      setClusterInventoriesForSort(undefined);
       setError(undefined);
     },
     [activeSelection.groupId, groupOptions, id],
@@ -249,6 +268,7 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
       });
       setLoadedVCenter(undefined);
       setLoadedCluster(undefined);
+      setClusterInventoriesForSort(undefined);
       setError(undefined);
     },
     [activeSelection.vcenterId, id, vCenterOptions],
@@ -298,13 +318,119 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
   const clusterApiVCenterId = activeVCenter?.data.id;
   const clusters = activeVCenter?.clusters ?? EMPTY_CLUSTERS;
 
-  const clusterOptions = useMemo(
-    () => [
-      DEFAULT_CLUSTER_OPTION,
-      ...clusters.map((cluster) => ({ id: cluster.id, label: cluster.id })),
-    ],
-    [clusters],
+  const scopedSubsetInventory = useMemo(
+    () =>
+      resolveGroupsInventoryForVcenter(
+        groupsInventories,
+        selectedVCenterId,
+        activeSelection.groupId,
+      ),
+    [activeSelection.groupId, groupsInventories, selectedVCenterId],
   );
+
+  useEffect(() => {
+    if (!assessmentId || !selectedVCenterId || !activeVCenter) {
+      return;
+    }
+
+    const clusterIds = mergeClusterIds(clusterIdsFromVcenterV2(activeVCenter));
+    if (clusterIds.length === 0) {
+      return;
+    }
+
+    let cancelled = false;
+    const abortController = new AbortController();
+    const vcenterIds = [
+      ...new Set(
+        [clusterApiVCenterId, selectedVCenterId].filter(
+          (vcenterId): vcenterId is string => Boolean(vcenterId),
+        ),
+      ),
+    ];
+
+    const loadClusterInventories = async (): Promise<void> => {
+      const loaded: Record<string, InventoryData> = {};
+
+      await Promise.all(
+        clusterIds.map(async (clusterId) => {
+          for (const vcenterId of vcenterIds) {
+            if (cancelled || abortController.signal.aborted) {
+              return;
+            }
+            try {
+              loaded[clusterId] = await assessmentsStore.getVcenterCluster(
+                assessmentId,
+                vcenterId,
+                clusterId,
+                { signal: abortController.signal },
+              );
+              return;
+            } catch {
+              if (abortController.signal.aborted) {
+                return;
+              }
+              // try the next vCenter id alias
+            }
+          }
+        }),
+      );
+
+      if (!cancelled && !abortController.signal.aborted) {
+        setClusterInventoriesForSort({
+          assessmentId,
+          vcenterId: selectedVCenterId,
+          loaded,
+        });
+      }
+    };
+
+    void loadClusterInventories();
+
+    return () => {
+      cancelled = true;
+      abortController.abort();
+    };
+  }, [
+    activeVCenter,
+    assessmentId,
+    assessmentsStore,
+    clusterApiVCenterId,
+    selectedVCenterId,
+  ]);
+
+  const clusterOptions = useMemo(() => {
+    if (!activeVCenter) {
+      return [DEFAULT_CLUSTER_OPTION];
+    }
+    const loadedClustersForSort =
+      assessmentId &&
+      selectedVCenterId &&
+      clusterInventoriesForSort?.assessmentId === assessmentId &&
+      clusterInventoriesForSort.vcenterId === selectedVCenterId
+        ? clusterInventoriesForSort.loaded
+        : {};
+    const clusterIds = mergeClusterIds(clusterIdsFromVcenterV2(activeVCenter));
+    const vcenterInventory = reportInventorySourceFromV2(activeVCenter.data);
+    const assessmentInventory = assessment?.data
+      ? reportInventorySourceFromV2(assessment.data)
+      : undefined;
+    const clustersForOptions = buildClusterInventoryMapForOptions({
+      clusterIds,
+      loaded: loadedClustersForSort,
+      vcenterInventory,
+      subsetInventory: scopedSubsetInventory,
+      assessmentInventory,
+      infra: activeVCenter.data.data.infra,
+    });
+    return getClusterOptions(clustersForOptions);
+  }, [
+    activeVCenter,
+    assessment,
+    assessmentId,
+    clusterInventoriesForSort,
+    scopedSubsetInventory,
+    selectedVCenterId,
+  ]);
 
   const selectedClusterOption =
     clusterOptions.find((option) => option.id === activeSelection.clusterId) ??

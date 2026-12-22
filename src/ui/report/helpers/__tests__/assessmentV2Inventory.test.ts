@@ -1,4 +1,5 @@
 import type {
+  AssessmentSubsetInventory,
   AssessmentVCenterV2,
   Infra,
   InventoryData,
@@ -6,13 +7,17 @@ import type {
 } from "@openshift-migration-advisor/planner-sdk";
 import { describe, expect, it } from "vitest";
 
+import { makeInventoryV2 } from "../../../../test-utils/assessmentApiFixtures";
 import {
+  buildClusterInventoryMapForOptions,
   buildClustersMapForOptions,
   buildClustersMapWithEmbeddedFallback,
   clusterIdsFromReportInventory,
   clusterIdsFromVcenterV2,
+  clusterVmCountsFromVcenterInfra,
   mergeClusterIds,
   resolveEmbeddedClusterInventory,
+  resolveGroupsInventoryForVcenter,
   vcenterV2ToReportSource,
 } from "../assessmentV2Inventory";
 import type { ReportInventorySource } from "../groupInventoryFilter";
@@ -39,6 +44,115 @@ describe("assessmentV2Inventory", () => {
     expect(source.vcenterVersion).toBe("8.0.3.0");
     expect(source.vms?.total).toBe(10);
     expect(source.clusters?.["cluster-a"]?.vms?.total).toBe(4);
+  });
+
+  it("maps vmsPerCluster to cluster ids when lengths match", () => {
+    const infra: Infra = {
+      totalHosts: 2,
+      hostPowerStates: {},
+      networks: [],
+      datastores: [],
+      vmsPerCluster: [12, 34],
+    };
+    const map = clusterVmCountsFromVcenterInfra(
+      ["cluster-a", "cluster-b"],
+      infra,
+    );
+
+    expect(map["cluster-a"]?.vms?.total).toBe(12);
+    expect(map["cluster-b"]?.vms?.total).toBe(34);
+  });
+
+  it("ignores VM group subsets when All VMs is selected", () => {
+    const groups: AssessmentSubsetInventory[] = [
+      {
+        id: "group-1",
+        name: "Group 1",
+        vcenterId: "vc-1",
+        vmsCount: 10,
+        createdAt: new Date(),
+        inventory: makeInventoryV2({
+          id: "vc-1",
+          data: {
+            infra: { totalHosts: 1, networks: [], datastores: [] },
+            vms: { total: 10 },
+            clusters: {
+              "cluster-a": { vms: { total: 10 } },
+            },
+          } as unknown as InventoryData,
+        }),
+      },
+    ];
+
+    expect(
+      resolveGroupsInventoryForVcenter(groups, "vc-1", "all"),
+    ).toBeUndefined();
+    expect(
+      resolveGroupsInventoryForVcenter(groups, "vc-1", "group-1")?.clusters?.[
+        "cluster-a"
+      ]?.vms?.total,
+    ).toBe(10);
+  });
+
+  it("uses a single RVTools vCenter subset when All VMs is selected", () => {
+    const groups: AssessmentSubsetInventory[] = [
+      {
+        id: "subset-1",
+        name: "",
+        vcenterId: "vc-1",
+        vmsCount: 583,
+        createdAt: new Date(),
+        inventory: makeInventoryV2({ id: "vc-1" }),
+      },
+    ];
+
+    expect(
+      resolveGroupsInventoryForVcenter(groups, "vc-1", "all")?.vcenterId,
+    ).toBe("vc-1");
+  });
+
+  it("resolves cluster counts from subset, vCenter, then assessment inventory", () => {
+    const map = buildClusterInventoryMapForOptions({
+      clusterIds: ["cluster-a", "cluster-b", "cluster-c"],
+      subsetInventory: {
+        clusters: {
+          "cluster-a": { vms: { total: 1 } as VMs } as InventoryData,
+        },
+      },
+      vcenterInventory: {
+        clusters: {
+          "cluster-b": { vms: { total: 2 } as VMs } as InventoryData,
+        },
+      },
+      assessmentInventory: {
+        clusters: {
+          "cluster-c": { vms: { total: 3 } as VMs } as InventoryData,
+        },
+      },
+    });
+
+    expect(map["cluster-a"]?.vms?.total).toBe(1);
+    expect(map["cluster-b"]?.vms?.total).toBe(2);
+    expect(map["cluster-c"]?.vms?.total).toBe(3);
+  });
+
+  it("sorts cluster options using fetched inventory and vmsPerCluster", () => {
+    const map = buildClusterInventoryMapForOptions({
+      clusterIds: ["cluster-b", "cluster-a"],
+      loaded: {
+        "cluster-a": { vms: { total: 50 } as VMs } as InventoryData,
+      },
+      infra: {
+        totalHosts: 2,
+        hostPowerStates: {},
+        networks: [],
+        datastores: [],
+        vmsPerCluster: [12, 34],
+      },
+    });
+
+    expect(map["cluster-a"]?.vms?.total).toBe(50);
+    expect(map["cluster-b"]?.vms?.total).toBe(12);
   });
 
   it("extracts cluster ids from vCenter v2 response", () => {
