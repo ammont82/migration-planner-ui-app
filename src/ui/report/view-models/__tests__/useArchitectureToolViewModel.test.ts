@@ -1,3 +1,4 @@
+import type { CalculateClusterRequirementsRequest } from "@openshift-migration-advisor/planner-sdk";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,10 +14,15 @@ const mockAssessmentsStore = {
   calculateAssessmentClusterRequirements: vi.fn(),
 };
 
+const mockSizingStore = {
+  calculateClusterRequirements: vi.fn(),
+};
+
 vi.mock("@openshift-migration-advisor/ioc", () => ({
   useInjection: vi.fn((symbol: symbol) => {
     const key = symbol.description;
     if (key === "AssessmentsStore") return mockAssessmentsStore;
+    if (key === "SizingStore") return mockSizingStore;
     throw new Error(`Unknown symbol: ${String(symbol)}`);
   }),
 }));
@@ -37,6 +43,47 @@ describe("useArchitectureToolViewModel", () => {
     vi.clearAllMocks();
     mockAssessmentsStore.calculateAssessmentClusterRequirements.mockResolvedValue(
       mockClusterRequirementsResponse,
+    );
+    mockSizingStore.calculateClusterRequirements.mockResolvedValue({
+      clusterSizing: mockClusterRequirementsResponse.clusterSizing,
+      inventoryTotals: mockClusterRequirementsResponse.inventoryTotals,
+      resourceConsumption: mockClusterRequirementsResponse.resourceConsumption,
+    });
+  });
+
+  it("uses standalone cluster-requirements when sizingWorkload is provided", async () => {
+    const { result } = renderHook(() =>
+      useArchitectureToolViewModel("assessment-1", "domain-c34", {
+        sizingWorkload: { totalVMs: 10, totalCPU: 40, totalMemory: 128 },
+      }),
+    );
+
+    await act(async () => {
+      await result.current.calculate();
+    });
+
+    expect(mockSizingStore.calculateClusterRequirements).toHaveBeenCalledTimes(
+      1,
+    );
+    const sizingRequest = mockSizingStore.calculateClusterRequirements.mock
+      .calls[0]?.[0] as CalculateClusterRequirementsRequest;
+    const standaloneRequest =
+      sizingRequest.standaloneClusterRequirementsRequest;
+    expect(standaloneRequest).toMatchObject({
+      totalVMs: 10,
+      totalCPU: 40,
+      totalMemory: 128,
+    });
+    expect(
+      mockAssessmentsStore.calculateAssessmentClusterRequirements,
+    ).not.toHaveBeenCalled();
+    expect(result.current.sizerOutput?.inventoryTotals).toEqual({
+      totalVMs: 10,
+      totalCPU: 40,
+      totalMemory: 128,
+    });
+    expect(result.current.sizerOutput?.clusterSizing).toEqual(
+      mockClusterRequirementsResponse.clusterSizing,
     );
   });
 

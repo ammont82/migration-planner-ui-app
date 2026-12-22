@@ -6,6 +6,7 @@ import type {
   InventoryData,
   InventoryV2,
 } from "@openshift-migration-advisor/planner-sdk";
+import type { PdfTextPage } from "@openshift-migration-advisor/shared-components";
 import {
   useCallback,
   useEffect,
@@ -25,14 +26,23 @@ import {
   mergeClusterIds,
   resolveGroupsInventoryForVcenter,
 } from "../helpers/assessmentV2Inventory";
+import {
+  buildClusterSizingPdfPages,
+  type SizingPdfData,
+  type SizingPdfExportScope,
+  sizingPdfStorageKey,
+} from "../helpers/clusterSizingPdfExport";
 import { getClusterOptions } from "../helpers/clusterViewModel";
 import { getMissingMetrics } from "../helpers/GetMissingMetrics";
 import { reportInventorySourceFromV2 } from "../helpers/groupInventoryFilter";
+import { buildReportRecommendationToolOptions } from "../helpers/reportRecommendationToolOptions";
 import type { ReportScopeCounts } from "../helpers/reportScopeSummary";
+import { sizingWorkloadStamp } from "../helpers/sizingWorkloadStamp";
 import {
   type ReportContentTab,
   reportTabFromSearch,
 } from "../views/migration-recommendations/types";
+import type { UseClusterSizingWizardOptions } from "./RecommendationToolOptions";
 
 export type Option = { id: string; label: string };
 
@@ -96,6 +106,11 @@ export interface ReportPageViewModel2 {
     onSelectClusterOption: (selectedClusterId: string) => void;
     filteredReportCounts: ReportScopeCounts;
   };
+  pdfExtraPages: PdfTextPage[];
+  recommendationToolOptions: UseClusterSizingWizardOptions | undefined;
+  sizingPdfExportScope: SizingPdfExportScope | undefined;
+  onSizingCalculated: (data: SizingPdfData) => void;
+  invalidateSavedSizing: () => void;
 }
 
 const DEFAULT_GROUP_OPTION: Option = { id: "all", label: "All groups" };
@@ -128,6 +143,18 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
   >();
 
   const [error, setError] = useState<Error>();
+  const [savedSizingDataMap, setSavedSizingDataMap] = useState<
+    Record<string, SizingPdfData>
+  >({});
+
+  const invalidateSavedSizing = useCallback((): void => {
+    setSavedSizingDataMap({});
+  }, []);
+
+  const onSizingCalculated = useCallback((data: SizingPdfData): void => {
+    const storageKey = sizingPdfStorageKey(data.clusterId, data.exportScope);
+    setSavedSizingDataMap((prev) => ({ ...prev, [storageKey]: data }));
+  }, []);
 
   // TABS
   const [searchParams, setSearchParams] = useSearchParams();
@@ -154,6 +181,7 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
   if (selection.assessmentId !== id) {
     setSelection(defaultSelection(id));
     setError(undefined);
+    setSavedSizingDataMap({});
   }
   const activeSelection =
     selection.assessmentId === id ? selection : defaultSelection(id);
@@ -642,6 +670,64 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
     [reportDisplay],
   );
 
+  const sizingPdfExportScope = useMemo((): SizingPdfExportScope | undefined => {
+    if (!reportDisplay || reportDisplay.scope === "cluster") {
+      return undefined;
+    }
+    return {
+      reportScope: reportDisplay.scope,
+      groupId: activeSelection.groupId,
+      vcenterId: activeSelection.vcenterId,
+    };
+  }, [activeSelection.groupId, activeSelection.vcenterId, reportDisplay]);
+
+  const recommendationToolOptions = useMemo(
+    () =>
+      buildReportRecommendationToolOptions(
+        assessment?.sourceType,
+        reportDisplay,
+      ),
+    [assessment?.sourceType, reportDisplay],
+  );
+
+  const clusterWorkloadStamp = useMemo(
+    () =>
+      reportDisplay?.scope === "cluster"
+        ? sizingWorkloadStamp(reportDisplay.inventory)
+        : undefined,
+    [reportDisplay],
+  );
+
+  const pdfExtraPages = useMemo((): PdfTextPage[] => {
+    const scopedClusterIds = new Set(
+      clusterOptions
+        .filter((option) => option.id !== DEFAULT_CLUSTER_OPTION.id)
+        .map((option) => option.id),
+    );
+    const isAllClustersView =
+      reportDisplay?.scope !== "cluster" ||
+      activeSelection.clusterId === DEFAULT_CLUSTER_OPTION.id;
+    const selectedClusterKey =
+      reportDisplay?.scope === "cluster"
+        ? reportDisplay.inventory.id
+        : activeSelection.clusterId;
+    return buildClusterSizingPdfPages(
+      savedSizingDataMap,
+      isAllClustersView,
+      scopedClusterIds,
+      selectedClusterKey,
+      sizingPdfExportScope,
+      clusterWorkloadStamp,
+    );
+  }, [
+    activeSelection.clusterId,
+    clusterOptions,
+    clusterWorkloadStamp,
+    reportDisplay,
+    savedSizingDataMap,
+    sizingPdfExportScope,
+  ]);
+
   return {
     isInitialLoading: fetchAssessmentState.loading,
     isDisplayLoading,
@@ -669,5 +755,10 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
       clusterOptions,
       onSelectClusterOption,
     },
+    pdfExtraPages,
+    recommendationToolOptions,
+    sizingPdfExportScope,
+    onSizingCalculated,
+    invalidateSavedSizing,
   };
 };

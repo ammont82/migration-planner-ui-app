@@ -1,6 +1,9 @@
+import { useInjection } from "@openshift-migration-advisor/ioc";
 import { useState } from "react";
 import { useAsyncFn } from "react-use";
 
+import { Symbols } from "../../../config/Dependencies";
+import type { ISizingStore } from "../../../data/stores/interfaces/ISizingStore";
 import { toApiClusterId } from "../helpers/clusterViewModel";
 import {
   DEFAULT_FORM_VALUES,
@@ -12,7 +15,11 @@ import type {
   ClusterRequirementsResponse,
   SizingFormValues,
 } from "../views/cluster-sizer/types";
-import { formValuesToRequest } from "../views/cluster-sizer/types";
+import {
+  formValuesToRequest,
+  standaloneResponseToClusterRequirementsResponse,
+  workloadAndFormValuesToStandaloneRequest,
+} from "../views/cluster-sizer/types";
 import type { UseArchitectureToolOptions } from "./RecommendationToolOptions";
 import {
   useAssessmentsStore,
@@ -40,11 +47,13 @@ export const useArchitectureToolViewModel = (
   options?: UseArchitectureToolOptions,
 ): ArchitectureToolViewModel => {
   const assessmentsStore = useAssessmentsStore();
+  const sizingStore = useInjection<ISizingStore>(Symbols.SizingStore);
   const apiError = useMappedAsyncError();
 
   const initialValues = useCapturedOnce(() => ({
     formValues: options?.initialFormValues ?? DEFAULT_FORM_VALUES,
     sizerOutput: options?.initialSizerOutput ?? null,
+    sizingWorkload: options?.sizingWorkload,
   }));
 
   const [formValues, setFormValues] = useState<SizingFormValues>(
@@ -78,14 +87,35 @@ export const useArchitectureToolViewModel = (
         ? WORKER_NODE_PRESETS[formValues.workerNodePreset].memoryGb
         : formValues.customMemoryGb;
 
-    const clusterRequirementsRequest = formValuesToRequest(
-      toApiClusterId(clusterId),
-      formValues,
-      workerCpu,
-      workerMemory,
-    );
-
     try {
+      if (initialValues.sizingWorkload) {
+        const standaloneClusterRequirementsRequest =
+          workloadAndFormValuesToStandaloneRequest(
+            initialValues.sizingWorkload,
+            formValues,
+            workerCpu,
+            workerMemory,
+          );
+        const standaloneResult = await sizingStore.calculateClusterRequirements(
+          {
+            standaloneClusterRequirementsRequest,
+          },
+        );
+        setSizerOutput(
+          standaloneResponseToClusterRequirementsResponse(
+            standaloneResult,
+            initialValues.sizingWorkload,
+          ),
+        );
+        return;
+      }
+
+      const clusterRequirementsRequest = formValuesToRequest(
+        toApiClusterId(clusterId),
+        formValues,
+        workerCpu,
+        workerMemory,
+      );
       const result =
         await assessmentsStore.calculateAssessmentClusterRequirements({
           id: assessmentId,
@@ -95,7 +125,15 @@ export const useArchitectureToolViewModel = (
     } catch (err) {
       throw await apiError.capture(err, "Failed to calculate sizing");
     }
-  }, [assessmentId, assessmentsStore, clusterId, formValues, hasSmtError]);
+  }, [
+    assessmentId,
+    assessmentsStore,
+    clusterId,
+    formValues,
+    hasSmtError,
+    initialValues.sizingWorkload,
+    sizingStore,
+  ]);
 
   return {
     formValues,
