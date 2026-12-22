@@ -1,55 +1,26 @@
-import type {
-  AssessmentSubsetInventory,
-  InventoryData,
-  InventoryV2,
-  SubResource,
-} from "@openshift-migration-advisor/planner-sdk";
+import type { VCenterSummary } from "@openshift-migration-advisor/planner-sdk";
 
 import { ALL_VMS_GROUP_ID } from "./groupViewModel";
+import {
+  type ReportGroupScopeRow,
+  reportGroupScopeRowsFromVcenters,
+} from "./reportGroupScope";
 import { resolveSubsetVcenterApiId } from "./resolveSubsetVcenterApiId";
 
-const subsetScopesFromVcenters = (
-  vcenters: SubResource[],
-  createdAt = new Date(),
-): AssessmentSubsetInventory[] =>
-  vcenters.map(({ id }) => {
-    const inventory: InventoryV2 = {
-      id,
-      data: {
-        infra: { totalHosts: 0, networks: [], datastores: [] },
-        vms: { total: 0 },
-      } as unknown as InventoryData,
-    };
-    return {
-      id,
-      name: "",
-      vcenterId: id,
-      vmsCount: 0,
-      createdAt,
-      inventory,
-    };
-  });
-
 /**
- * Rows for the RVTools vCenter filter. Uses SDK `groupsInventories` when present;
- * otherwise it scopes directly from GET v2 `vcenters[]`.
+ * Rows for the RVTools vCenter filter, synthesized from v2 `vcenters[]` summaries.
  */
 export const rvtoolsVcenterScopeInventories = (
   sourceType: string | undefined,
-  subsetInventories: AssessmentSubsetInventory[] | null | undefined,
-  vcenters?: SubResource[],
-): AssessmentSubsetInventory[] => {
+  assessmentVcenters?: VCenterSummary[],
+): ReportGroupScopeRow[] => {
   if (sourceType !== "rvtools") {
     return [];
   }
-  const groups = subsetInventories ?? [];
-  if (groups.length > 0) {
-    return groups;
-  }
-  if (!vcenters?.length) {
+  if (!assessmentVcenters?.length) {
     return [];
   }
-  return subsetScopesFromVcenters(vcenters);
+  return reportGroupScopeRowsFromVcenters(assessmentVcenters);
 };
 
 /**
@@ -57,7 +28,7 @@ export const rvtoolsVcenterScopeInventories = (
  * multiple vCenters require an explicit pick (otherwise aggregate / no clusters).
  */
 export const resolveRvtoolsEffectiveVcenterSubsetId = (
-  subsets: AssessmentSubsetInventory[],
+  subsets: ReportGroupScopeRow[],
   userSelectedSubsetId: string | null,
 ): string => {
   if (subsets.length === 0) {
@@ -79,7 +50,7 @@ export const resolveRvtoolsEffectiveVcenterSubsetId = (
 
 /** v2 API path parameter `vid` for the active RVTools vCenter scope. */
 export const resolveRvtoolsScopedVcenterApiId = (
-  subsets: AssessmentSubsetInventory[],
+  subsets: ReportGroupScopeRow[],
   effectiveSubsetId: string,
 ): string | undefined => {
   if (effectiveSubsetId === ALL_VMS_GROUP_ID) {

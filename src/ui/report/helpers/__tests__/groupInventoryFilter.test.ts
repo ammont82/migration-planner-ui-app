@@ -96,12 +96,12 @@ describe("groupInventoryFilter", () => {
     };
 
     it("returns full inventory for all VMs selection", () => {
-      expect(resolveActiveInventory(ALL_VMS_GROUP_ID, [], fullInventory)).toBe(
-        fullInventory,
-      );
+      expect(
+        resolveActiveInventory(ALL_VMS_GROUP_ID, undefined, fullInventory),
+      ).toBe(fullInventory);
     });
 
-    it("returns subset inventory when a group is selected", () => {
+    it("returns loaded group inventory when a group is selected", () => {
       const clusterA = {
         infra: createInfra(2),
         vms: createVMs(3),
@@ -115,24 +115,25 @@ describe("groupInventoryFilter", () => {
           clusters: { "Cluster-A": clusterA },
         } as unknown as InventoryData,
       });
-      const subsets = [
-        { id: "group-1", name: "G1", inventory: subsetInventoryV2 },
-      ] as never[];
 
-      expect(resolveActiveInventory("group-1", subsets, fullInventory)).toEqual(
-        {
-          vcenterId: "vc-1",
-          vcenterVersion: undefined,
-          vcenter: {
-            id: "vc-1",
-            infra: createInfra(2),
-            vms: createVMs(3),
-          },
+      expect(
+        resolveActiveInventory(
+          "group-1",
+          { data: subsetInventoryV2, clusters: [] },
+          fullInventory,
+        ),
+      ).toEqual({
+        vcenterId: "vc-1",
+        vcenterVersion: undefined,
+        vcenter: {
+          id: "vc-1",
           infra: createInfra(2),
           vms: createVMs(3),
-          clusters: { "Cluster-A": clusterA },
         },
-      );
+        infra: createInfra(2),
+        vms: createVMs(3),
+        clusters: { "Cluster-A": clusterA },
+      });
     });
   });
 });

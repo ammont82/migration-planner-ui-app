@@ -1,4 +1,6 @@
-import type { AssessmentSubsetInventory } from "@openshift-migration-advisor/planner-sdk";
+import type { GroupSummary } from "@openshift-migration-advisor/planner-sdk";
+
+import type { ReportGroupScopeRow } from "./reportGroupScope";
 
 export const ALL_VMS_GROUP_ID = "all";
 
@@ -42,7 +44,7 @@ export type GroupViewModel = {
 
 /** RVTools subsets often ship with an empty `name`; use version or vCenter id for the filter label. */
 export const getSubsetInventoryLabel = (
-  subset: AssessmentSubsetInventory,
+  subset: ReportGroupScopeRow,
 ): string => {
   const name = subset.name?.trim();
   if (name) {
@@ -63,17 +65,32 @@ export const getSubsetInventoryLabel = (
   return subset.id;
 };
 
+const labelForAgentGroup = (
+  group: GroupSummary,
+  vmCount: number | undefined,
+): string => {
+  if (vmCount !== undefined) {
+    return `Group (${vmCount} VMs)`;
+  }
+  return `Group ${group.id}`;
+};
+
 export const buildGroupViewModel = ({
   subsetInventories,
+  groupSummaries,
+  groupVmCountById,
   selectedGroupId = ALL_VMS_GROUP_ID,
   labelMode = "discovery",
 }: {
-  subsetInventories?: AssessmentSubsetInventory[];
+  subsetInventories?: ReportGroupScopeRow[];
+  groupSummaries?: GroupSummary[];
+  groupVmCountById?: Record<string, number | undefined>;
   selectedGroupId?: string;
   labelMode?: GroupLabelMode;
 }): GroupViewModel => {
-  const subsets = subsetInventories ?? [];
-  const showGroupFilter = subsets.length > 0;
+  const scopeRows = subsetInventories ?? [];
+  const summaries = groupSummaries ?? [];
+  const showGroupFilter = scopeRows.length > 0 || summaries.length > 0;
 
   const allOptionLabel =
     labelMode === "vcenter"
@@ -84,7 +101,7 @@ export const buildGroupViewModel = ({
 
   const groupOptions: GroupOption[] = [
     { id: ALL_VMS_GROUP_ID, label: allOptionLabel },
-    ...subsets.map((subset) => ({
+    ...scopeRows.map((subset) => ({
       id: toGroupOptionId(subset.id),
       label:
         labelMode === "vcenter"
@@ -93,11 +110,19 @@ export const buildGroupViewModel = ({
             ? subset.name?.trim() || `Group (${subset.vmsCount ?? 0} VMs)`
             : `Group (${subset.vmsCount ?? 0} VMs)`,
     })),
+    ...summaries.map((group) => ({
+      id: toGroupOptionId(group.id),
+      label:
+        labelMode === "viewing-group"
+          ? labelForAgentGroup(group, groupVmCountById?.[group.id])
+          : labelForAgentGroup(group, groupVmCountById?.[group.id]),
+    })),
   ];
 
   const isValidSelection =
     selectedGroupId === ALL_VMS_GROUP_ID ||
-    subsets.some((subset) => subset.id === selectedGroupId);
+    scopeRows.some((subset) => subset.id === selectedGroupId) ||
+    summaries.some((group) => group.id === selectedGroupId);
   const effectiveSelection = isValidSelection
     ? selectedGroupId
     : ALL_VMS_GROUP_ID;

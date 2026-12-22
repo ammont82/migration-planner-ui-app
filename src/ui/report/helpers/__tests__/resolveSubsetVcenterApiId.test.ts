@@ -1,12 +1,12 @@
-import type { AssessmentSubsetInventory } from "@openshift-migration-advisor/planner-sdk";
 import { describe, expect, it } from "vitest";
 
 import { makeInventoryV2 } from "../../../../test-utils/assessmentApiFixtures";
 import { ALL_VMS_GROUP_ID } from "../groupViewModel";
+import type { ReportGroupScopeRow } from "../reportGroupScope";
 import { resolveSubsetVcenterApiId } from "../resolveSubsetVcenterApiId";
 
 describe("resolveSubsetVcenterApiId", () => {
-  const subsets: AssessmentSubsetInventory[] = [
+  const subsets: ReportGroupScopeRow[] = [
     {
       id: "subset-1",
       name: "VC A",

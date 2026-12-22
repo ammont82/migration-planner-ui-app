@@ -1,9 +1,10 @@
 import type {
-  AssessmentSubsetInventory,
   Inventory,
   InventoryData,
   VMs,
 } from "@openshift-migration-advisor/planner-sdk";
+
+import type { ReportGroupScopeRow } from "../../helpers/reportGroupScope";
 
 const EXAMPLE_SUBSET_CREATED_AT = new Date("2026-06-29T12:00:00.000Z");
 
@@ -62,7 +63,7 @@ const buildSubsetInventory = ({
   clusterKey: string;
   clusterData: InventoryData;
   vmsCount: number;
-}): AssessmentSubsetInventory => {
+}): ReportGroupScopeRow => {
   const clusterVms = clusterData.vms;
   const scaledCluster: InventoryData = clusterVms
     ? {
@@ -95,7 +96,7 @@ const buildSubsetInventory = ({
  */
 export const getExampleSubsetInventories = (
   inventory: Inventory,
-): AssessmentSubsetInventory[] => {
+): ReportGroupScopeRow[] => {
   const vcenterId = inventory.vcenterId;
   const clusters = inventory.clusters;
   const domainC34 = clusters["domain-c34"];

@@ -1,6 +1,6 @@
 import { useInjection } from "@openshift-migration-advisor/ioc";
 import type {
-  AssessmentSubsetInventory,
+  AssessmentGroup,
   AssessmentV2,
   AssessmentVCenterV2,
   InventoryData,
@@ -32,7 +32,14 @@ import {
   type SizingPdfExportScope,
   sizingPdfStorageKey,
 } from "../helpers/clusterSizingPdfExport";
-import { getClusterOptions } from "../helpers/clusterViewModel";
+import {
+  clusterInventoryMapFromSummaries,
+  clusterSummariesFromVcenter,
+} from "../helpers/clusterSummaryInventory";
+import {
+  buildClusterViewModel,
+  getClusterOptions,
+} from "../helpers/clusterViewModel";
 import { getMissingMetrics } from "../helpers/GetMissingMetrics";
 import { reportInventorySourceFromV2 } from "../helpers/groupInventoryFilter";
 import { buildReportRecommendationToolOptions } from "../helpers/reportRecommendationToolOptions";
@@ -59,6 +66,12 @@ interface LoadedVCenter {
   response: AssessmentVCenterV2;
 }
 
+interface LoadedGroup {
+  assessmentId: string;
+  groupId: string;
+  response: AssessmentGroup;
+}
+
 interface LoadedCluster {
   assessmentId: string;
   vcenterId: string;
@@ -66,17 +79,17 @@ interface LoadedCluster {
   inventory: InventoryV2;
 }
 
-interface ClusterInventoriesForSort {
-  assessmentId: string;
-  vcenterId: string;
-  loaded: Record<string, InventoryData>;
-}
-
 interface FilterSelection {
   assessmentId: string | undefined;
   groupId: string;
   vcenterId: string;
   clusterId: string;
+}
+
+export interface ReportInventoryDetailsView {
+  clusters?: Record<string, InventoryData>;
+  isAggregateView: boolean;
+  clusterFound: boolean;
 }
 
 export interface ReportPageViewModel2 {
@@ -87,6 +100,7 @@ export interface ReportPageViewModel2 {
   setActiveReportTab: (newTab: ReportContentTab) => void;
   reportCounts: ReportScopeCounts;
   reportDisplay: ReportDisplay | undefined;
+  inventoryDetails: ReportInventoryDetailsView | undefined;
   error?: Error;
   title: string;
   missingMetrics: string[];
@@ -119,8 +133,8 @@ const DEFAULT_CLUSTER_OPTION: Option = {
   id: "all",
   label: "All vSphere clusters",
 };
-const EMPTY_GROUP_INVENTORIES: AssessmentSubsetInventory[] = [];
 const EMPTY_VCENTERS: AssessmentV2["vcenters"] = [];
+const EMPTY_GROUPS: NonNullable<AssessmentV2["groups"]> = [];
 const EMPTY_CLUSTERS: AssessmentVCenterV2["clusters"] = [];
 
 const defaultSelection = (
@@ -137,11 +151,8 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
 
   // INVENTORIES
   const [loadedVCenter, setLoadedVCenter] = useState<LoadedVCenter>();
+  const [loadedGroup, setLoadedGroup] = useState<LoadedGroup>();
   const [loadedCluster, setLoadedCluster] = useState<LoadedCluster>();
-  const [clusterInventoriesForSort, setClusterInventoriesForSort] = useState<
-    ClusterInventoriesForSort | undefined
-  >();
-
   const [error, setError] = useState<Error>();
   const [savedSizingDataMap, setSavedSizingDataMap] = useState<
     Record<string, SizingPdfData>
@@ -210,27 +221,31 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
     void doFetchAssessment();
   }, [doFetchAssessment]);
 
-  const groupsInventories =
-    assessment?.groupsInventories ?? EMPTY_GROUP_INVENTORIES;
+  const groupSummaries = assessment?.groups ?? EMPTY_GROUPS;
   const groupOptions = useMemo(
     () => [
       DEFAULT_GROUP_OPTION,
-      ...groupsInventories.map((inventory) => ({
-        id: inventory.id,
-        label: inventory.name,
+      ...groupSummaries.map((group) => ({
+        id: group.id,
+        label: `Group ${group.id}`,
       })),
     ],
-    [groupsInventories],
+    [groupSummaries],
   );
 
   const selectedGroupOption =
     groupOptions.find((option) => option.id === activeSelection.groupId) ??
     DEFAULT_GROUP_OPTION;
 
-  const selectedGroup =
-    selectedGroupOption.id === "all"
-      ? undefined
-      : groupsInventories.find((group) => group.id === selectedGroupOption.id);
+  const selectedGroupId =
+    selectedGroupOption.id === "all" ? undefined : selectedGroupOption.id;
+
+  const activeGroup =
+    loadedGroup &&
+    loadedGroup.assessmentId === assessmentId &&
+    loadedGroup.groupId === selectedGroupId
+      ? loadedGroup.response
+      : undefined;
 
   const onSelectGroupOption = useCallback(
     (selectedGroupId: string) => {
@@ -250,12 +265,46 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
         clusterId: "all",
       });
       setLoadedVCenter(undefined);
+      setLoadedGroup(undefined);
       setLoadedCluster(undefined);
-      setClusterInventoriesForSort(undefined);
       setError(undefined);
     },
     [activeSelection.groupId, groupOptions, id],
   );
+
+  useEffect(() => {
+    if (!assessmentId || !selectedGroupId) {
+      return;
+    }
+    let cancelled = false;
+
+    void assessmentsStore
+      .getSubsetGroupInventory(assessmentId, selectedGroupId)
+      .then((groupInventory) => {
+        if (cancelled) {
+          return;
+        }
+        setLoadedGroup({
+          assessmentId,
+          groupId: selectedGroupId,
+          response: groupInventory,
+        });
+        setError(undefined);
+      })
+      .catch(async (cause) => {
+        const parsedError = await parseApiError(
+          cause,
+          "Failed to load group inventory",
+        );
+        if (!cancelled) {
+          setError(parsedError);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [assessmentId, assessmentsStore, selectedGroupId]);
 
   const vcenters = assessment?.vcenters ?? EMPTY_VCENTERS;
   const vCenterOptions = useMemo(
@@ -296,7 +345,6 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
       });
       setLoadedVCenter(undefined);
       setLoadedCluster(undefined);
-      setClusterInventoriesForSort(undefined);
       setError(undefined);
     },
     [activeSelection.vcenterId, id, vCenterOptions],
@@ -346,97 +394,35 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
   const clusterApiVCenterId = activeVCenter?.data.id;
   const clusters = activeVCenter?.clusters ?? EMPTY_CLUSTERS;
 
+  const selectedGroupInventory = useMemo(
+    () =>
+      activeGroup ? reportInventorySourceFromV2(activeGroup.data) : undefined,
+    [activeGroup],
+  );
+
   const scopedSubsetInventory = useMemo(
     () =>
       resolveGroupsInventoryForVcenter(
-        groupsInventories,
+        [],
         selectedVCenterId,
         activeSelection.groupId,
+        selectedGroupInventory,
       ),
-    [activeSelection.groupId, groupsInventories, selectedVCenterId],
+    [activeSelection.groupId, selectedGroupInventory, selectedVCenterId],
   );
 
-  useEffect(() => {
-    if (!assessmentId || !selectedVCenterId || !activeVCenter) {
-      return;
-    }
-
-    const clusterIds = mergeClusterIds(clusterIdsFromVcenterV2(activeVCenter));
-    if (clusterIds.length === 0) {
-      return;
-    }
-
-    let cancelled = false;
-    const abortController = new AbortController();
-    const vcenterIds = [
-      ...new Set(
-        [clusterApiVCenterId, selectedVCenterId].filter(
-          (vcenterId): vcenterId is string => Boolean(vcenterId),
-        ),
+  const clusterInventoryFromVcenterSummaries = useMemo(
+    () =>
+      clusterInventoryMapFromSummaries(
+        clusterSummariesFromVcenter(activeVCenter),
       ),
-    ];
-
-    const loadClusterInventories = async (): Promise<void> => {
-      const loaded: Record<string, InventoryData> = {};
-
-      await Promise.all(
-        clusterIds.map(async (clusterId) => {
-          for (const vcenterId of vcenterIds) {
-            if (cancelled || abortController.signal.aborted) {
-              return;
-            }
-            try {
-              loaded[clusterId] = await assessmentsStore.getVcenterCluster(
-                assessmentId,
-                vcenterId,
-                clusterId,
-                { signal: abortController.signal },
-              );
-              return;
-            } catch {
-              if (abortController.signal.aborted) {
-                return;
-              }
-              // try the next vCenter id alias
-            }
-          }
-        }),
-      );
-
-      if (!cancelled && !abortController.signal.aborted) {
-        setClusterInventoriesForSort({
-          assessmentId,
-          vcenterId: selectedVCenterId,
-          loaded,
-        });
-      }
-    };
-
-    void loadClusterInventories();
-
-    return () => {
-      cancelled = true;
-      abortController.abort();
-    };
-  }, [
-    activeVCenter,
-    assessmentId,
-    assessmentsStore,
-    clusterApiVCenterId,
-    selectedVCenterId,
-  ]);
+    [activeVCenter],
+  );
 
   const clusterOptions = useMemo(() => {
     if (!activeVCenter) {
       return [DEFAULT_CLUSTER_OPTION];
     }
-    const loadedClustersForSort =
-      assessmentId &&
-      selectedVCenterId &&
-      clusterInventoriesForSort?.assessmentId === assessmentId &&
-      clusterInventoriesForSort.vcenterId === selectedVCenterId
-        ? clusterInventoriesForSort.loaded
-        : {};
     const clusterIds = mergeClusterIds(clusterIdsFromVcenterV2(activeVCenter));
     const vcenterInventory = reportInventorySourceFromV2(activeVCenter.data);
     const assessmentInventory = assessment?.data
@@ -444,7 +430,7 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
       : undefined;
     const clustersForOptions = buildClusterInventoryMapForOptions({
       clusterIds,
-      loaded: loadedClustersForSort,
+      loaded: clusterInventoryFromVcenterSummaries,
       vcenterInventory,
       subsetInventory: scopedSubsetInventory,
       assessmentInventory,
@@ -454,10 +440,8 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
   }, [
     activeVCenter,
     assessment,
-    assessmentId,
-    clusterInventoriesForSort,
+    clusterInventoryFromVcenterSummaries,
     scopedSubsetInventory,
-    selectedVCenterId,
   ]);
 
   const selectedClusterOption =
@@ -554,7 +538,7 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
     selectedVCenterId,
   ]);
 
-  const isGroupSelectVisible = groupsInventories.length > 0;
+  const isGroupSelectVisible = groupSummaries.length > 0;
   const isVCenterSelectVisible =
     vcenters.length > 0 && selectedGroupOption.id === "all";
   const isClusterSelectVisible = selectedGroupOption.id === "all";
@@ -574,14 +558,17 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
     if (!mainInventory) {
       return undefined;
     }
-    if (selectedGroup) {
+    if (selectedGroupId) {
+      if (!activeGroup) {
+        return undefined;
+      }
+      const groupInventory = activeGroup.data;
       return {
-        inventory: selectedGroup.inventory,
+        inventory: groupInventory,
         scope: "group",
-        vcenterId: selectedGroup.vcenterId || selectedGroup.inventory.id,
+        vcenterId: groupInventory.id,
         vcenterVersion:
-          selectedGroup.inventory.vcenterVersion ||
-          mainInventory.vcenterVersion,
+          groupInventory.vcenterVersion ?? mainInventory.vcenterVersion,
       };
     }
     if (selectedClusterId) {
@@ -614,16 +601,18 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
     };
   }, [
     activeCluster,
+    activeGroup,
     activeVCenter,
     mainInventory,
     selectedClusterId,
-    selectedGroup,
+    selectedGroupId,
     selectedVCenterId,
   ]);
 
   const isDisplayLoading = Boolean(
     !error &&
-    ((selectedVCenterId && !activeVCenter) ||
+    ((selectedGroupId && !activeGroup) ||
+      (selectedVCenterId && !activeVCenter) ||
       (selectedClusterId && !activeCluster)),
   );
 
@@ -634,12 +623,12 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
   };
 
   let filteredClusterCount = assessment?.totalClusters ?? 0;
-  if (selectedGroup) {
+  if (activeGroup) {
     const clustersPerDatacenter =
-      selectedGroup.inventory.data.infra.clustersPerDatacenter;
+      activeGroup.data.data.infra.clustersPerDatacenter;
     if (clustersPerDatacenter) {
       filteredClusterCount = clustersPerDatacenter.reduce(
-        (total, count) => total + count,
+        (total: number, count: number) => total + count,
         0,
       );
     }
@@ -649,7 +638,7 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
 
   const filteredReportCounts = {
     vmCount: reportDisplay?.inventory.data.vms.total ?? 0,
-    vcenterCount: selectedGroup || selectedVCenter ? 1 : vcenters.length,
+    vcenterCount: activeGroup || selectedVCenter ? 1 : vcenters.length,
     clusterCount: filteredClusterCount,
   };
 
@@ -659,11 +648,11 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
     }
     const assessmentName = `${assessment.name || `Assessment ${assessment.id}`}`;
 
-    if (selectedGroup) {
-      return `${assessmentName} - vCenter report - Group ${selectedGroup.name}`;
+    if (selectedGroupId) {
+      return `${assessmentName} - vCenter report - Group ${selectedGroupId}`;
     }
     return `${assessmentName} - vCenter report`;
-  }, [assessment, selectedGroup]);
+  }, [assessment, selectedGroupId]);
 
   const missingMetrics = useMemo(
     () => (reportDisplay ? getMissingMetrics(reportDisplay.inventory) : []),
@@ -697,6 +686,43 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
         : undefined,
     [reportDisplay],
   );
+
+  const inventoryDetails = useMemo(():
+    ReportInventoryDetailsView | undefined => {
+    if (!reportDisplay) {
+      return undefined;
+    }
+
+    const { inventory, scope } = reportDisplay;
+    let clustersMap: Record<string, InventoryData> | undefined;
+
+    if (scope === "cluster") {
+      clustersMap = { [inventory.id]: inventory.data };
+    } else if (scope === "vcenter" && activeVCenter) {
+      clustersMap = clusterInventoryFromVcenterSummaries;
+    } else {
+      clustersMap = reportInventorySourceFromV2(inventory).clusters;
+    }
+
+    const clusterView = buildClusterViewModel({
+      infra: inventory.data.infra,
+      vms: inventory.data.vms,
+      clusters: clustersMap,
+      selectedClusterId:
+        scope === "cluster" ? inventory.id : activeSelection.clusterId,
+    });
+
+    return {
+      clusters: clusterView.viewClusters,
+      isAggregateView: clusterView.isAggregateView,
+      clusterFound: clusterView.clusterFound,
+    };
+  }, [
+    activeSelection.clusterId,
+    activeVCenter,
+    clusterInventoryFromVcenterSummaries,
+    reportDisplay,
+  ]);
 
   const pdfExtraPages = useMemo((): PdfTextPage[] => {
     const scopedClusterIds = new Set(
@@ -737,6 +763,7 @@ export const useReportPageViewModel2 = (): ReportPageViewModel2 => {
     setActiveReportTab,
     reportCounts,
     reportDisplay,
+    inventoryDetails,
     error,
     missingMetrics,
     filters: {

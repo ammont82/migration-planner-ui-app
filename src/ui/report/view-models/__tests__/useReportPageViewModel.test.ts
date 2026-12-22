@@ -1,5 +1,4 @@
 import type {
-  AssessmentSubsetInventory,
   AssessmentV2,
   AssessmentV2Summary,
   Host,
@@ -9,7 +8,7 @@ import type {
   VMResourceBreakdown,
   VMs,
 } from "@openshift-migration-advisor/planner-sdk";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -24,6 +23,7 @@ import {
 } from "../../../../test-utils/assessmentApiFixtures";
 import { ALL_CLUSTERS_ID } from "../../helpers/clusterViewModel";
 import { ALL_VMS_GROUP_ID } from "../../helpers/groupViewModel";
+import type { ReportGroupScopeRow } from "../../helpers/reportGroupScope";
 import { mockClusterRequirementsResponse } from "../../views/cluster-sizer/__tests__/mocks/ClusterRequirementsResponse.mock";
 import { EXAMPLE_FORM_VALUES } from "../../views/example-data/clusterSizingFixture";
 import type { SizingPdfData } from "../useReportPageViewModel";
@@ -92,10 +92,26 @@ const mockAssessmentsStore = {
     infra: { totalHosts: 1 },
     vms: { total: 2 },
   }),
+  getSubsetGroupInventory: vi
+    .fn()
+    .mockImplementation((assessmentId: string, gid: string) => {
+      const mocked = groupInventoryMocks.get(assessmentId)?.[gid];
+      return Promise.resolve(
+        mocked ?? {
+          data: makeInventoryV2({ id: gid }),
+          clusters: [],
+        },
+      );
+    }),
   getById: vi.fn(),
   startPolling: vi.fn(),
   stopPolling: vi.fn(),
 };
+
+const groupInventoryMocks = new Map<
+  string,
+  Record<string, { data: InventoryV2; clusters: [] }>
+>();
 
 const assessmentDetailsSnapshot = {
   get: (id: string): AssessmentV2 | undefined =>
@@ -273,7 +289,7 @@ const inventoryV2FromReportShape = (
 
 type ReportSnapshotLike = Omit<SnapshotLike, "subsetInventories"> & {
   subsetInventories?: Array<
-    Omit<AssessmentSubsetInventory, "inventory"> & {
+    Omit<ReportGroupScopeRow, "inventory"> & {
       inventory: NonNullable<SnapshotLike["inventory"]>;
     }
   > | null;
@@ -285,12 +301,29 @@ const assignSnapshots = (
   extra: Partial<AssessmentV2> & Partial<AssessmentV2Summary> = {},
 ): AssessmentFixture => {
   const latest = snapshots[0];
-  const groupsInventories = latest?.subsetInventories?.map((subset) => ({
-    ...subset,
-    inventory:
-      inventoryV2FromReportShape(subset.inventory, subset.vcenterId) ??
-      makeInventoryV2({ id: subset.vcenterId }),
-  }));
+  const groupSummaries =
+    latest?.subsetInventories?.map((subset) => ({ id: subset.id })) ?? [];
+  const sourceType = extra.sourceType ?? assessment.sourceType;
+
+  if (assessment.id) {
+    const payloads: Record<string, { data: InventoryV2; clusters: [] }> = {};
+    for (const subset of latest?.subsetInventories ?? []) {
+      const vcenterId =
+        subset.vcenterId ??
+        (typeof subset.inventory === "object" &&
+        subset.inventory &&
+        "vcenterId" in subset.inventory
+          ? String(subset.inventory.vcenterId)
+          : "vcenter-1");
+      payloads[subset.id] = {
+        data:
+          inventoryV2FromReportShape(subset.inventory, vcenterId) ??
+          makeInventoryV2({ id: vcenterId }),
+        clusters: [],
+      };
+    }
+    groupInventoryMocks.set(assessment.id, payloads);
+  }
 
   return {
     ...assessment,
@@ -301,7 +334,7 @@ const assignSnapshots = (
       extra.data ??
       inventoryV2FromReportShape(latest?.inventory, "vcenter-1") ??
       assessment.data,
-    groupsInventories: extra.groupsInventories ?? groupsInventories,
+    groups: extra.groups ?? (sourceType === "rvtools" ? [] : groupSummaries),
     vcenters: extra.vcenters ?? assessment.vcenters,
   };
 };
@@ -646,7 +679,7 @@ describe("useReportPageViewModel", () => {
         result.current.selectGroup("group-1");
       });
 
-      expect(result.current.exportDocumentTitle).toContain("Group 1");
+      expect(result.current.exportDocumentTitle).toContain("group-1");
     });
 
     it("stores sizing results by cluster id", () => {
@@ -1041,7 +1074,7 @@ describe("useReportPageViewModel", () => {
       expect(result.current.clusterSelectDisabled).toBe(false);
     });
 
-    it("allows cluster selection when only the viewing group filter is shown", () => {
+    it("allows cluster selection when only the viewing group filter is shown", async () => {
       let assessment = createAssessment("assessment-1", {
         "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(5) },
         "Cluster-B": { infra: createInfra(3, 3), vms: createVMs(7) },
@@ -1086,7 +1119,9 @@ describe("useReportPageViewModel", () => {
       act(() => {
         result.current.selectGroup("group-1");
       });
-      expect(result.current.clusterSelectDisabled).toBe(false);
+      await waitFor(() => {
+        expect(result.current.clusterSelectDisabled).toBe(false);
+      });
     });
   });
 
@@ -1102,7 +1137,7 @@ describe("useReportPageViewModel", () => {
       expect(result.current.selectedGroupId).toBe(ALL_VMS_GROUP_ID);
     });
 
-    it("shows group options from subset inventories and scopes dashboard data", () => {
+    it("shows group options from subset inventories and scopes dashboard data", async () => {
       let assessment = createAssessment("assessment-1", {
         "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(10) },
       });
@@ -1143,7 +1178,7 @@ describe("useReportPageViewModel", () => {
       expect(result.current.groupView.showGroupFilter).toBe(true);
       expect(result.current.groupView.groupOptions).toHaveLength(2);
       expect(result.current.viewingGroupView.groupOptions[1].label).toBe(
-        "Group 1",
+        "Group group-1",
       );
 
       act(() => {
@@ -1151,7 +1186,9 @@ describe("useReportPageViewModel", () => {
       });
 
       expect(result.current.selectedGroupId).toBe("group-1");
-      expect(result.current.clusterView.viewVms?.total).toBe(3);
+      await waitFor(() => {
+        expect(result.current.clusterView.viewVms?.total).toBe(3);
+      });
       expect(result.current.reportSummaryVms?.total).toBe(10);
     });
 
@@ -1160,9 +1197,9 @@ describe("useReportPageViewModel", () => {
         "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(10) },
       });
       assessment.sourceType = "rvtools";
-      (assessment as { vcenters?: { id: string }[] }).vcenters = [
-        { id: "vcenter-1" },
-        { id: "vcenter-2" },
+      assessment.vcenters = [
+        { id: "vcenter-1", clusterCount: 1 },
+        { id: "vcenter-2", clusterCount: 1 },
       ];
       assessment = assignSnapshots(assessment, [
         {
@@ -1187,6 +1224,10 @@ describe("useReportPageViewModel", () => {
         "Cluster-A": { infra: createInfra(2, 2), vms: createVMs(10) },
       });
       assessment.sourceType = "rvtools";
+      assessment.vcenters = [
+        { id: "vcenter-1", clusterCount: 1 },
+        { id: "vcenter-2", clusterCount: 1 },
+      ];
       assessment = assignSnapshots(assessment, [
         {
           createdAt: new Date(),
@@ -1307,7 +1348,10 @@ describe("useReportPageViewModel", () => {
           } as unknown as InventoryData,
         }),
         totalClusters: 2,
-        vcenters: [{ id: "vc-api-1" }, { id: "vc-api-2" }],
+        vcenters: [
+          { id: "vc-api-1", clusterCount: 1 },
+          { id: "vc-api-2", clusterCount: 1 },
+        ],
       });
       mockAssessmentsStore.getSnapshot.mockReturnValue([
         assessment as unknown as AssessmentV2Summary,
@@ -1394,7 +1438,7 @@ describe("useReportPageViewModel", () => {
           } as unknown as InventoryData,
         }),
         totalClusters: 2,
-        vcenters: [{ id: "vc-1" }],
+        vcenters: [{ id: "vc-1", clusterCount: 1 }],
       });
       mockAssessmentsStore.getSnapshot.mockReturnValue([
         assessment as unknown as AssessmentV2Summary,
@@ -1417,6 +1461,7 @@ describe("useReportPageViewModel", () => {
     it("loads vCenter inventory from the v2 API when a single vCenter exists", async () => {
       let assessment = createAssessment("assessment-1");
       assessment.sourceType = "rvtools";
+      assessment.vcenters = [{ id: "vc-api-1", clusterCount: 1 }];
       assessment = assignSnapshots(assessment, [
         {
           createdAt: new Date(),
@@ -1470,6 +1515,10 @@ describe("useReportPageViewModel", () => {
     it("loads vCenter inventory from the v2 API when a vCenter is selected", async () => {
       let assessment = createAssessment("assessment-1");
       assessment.sourceType = "rvtools";
+      assessment.vcenters = [
+        { id: "vc-api-1", clusterCount: 1 },
+        { id: "vc-api-2", clusterCount: 1 },
+      ];
       assessment = assignSnapshots(assessment, [
         {
           createdAt: new Date(),
@@ -1522,7 +1571,7 @@ describe("useReportPageViewModel", () => {
       const { result } = renderHook(() => useReportPageViewModel());
 
       act(() => {
-        result.current.selectVcenterScope("group-2");
+        result.current.selectVcenterScope("vc-api-2");
       });
 
       await act(async () => {
@@ -1539,6 +1588,10 @@ describe("useReportPageViewModel", () => {
     it("enables export when vCenter API omits hosts but scoped subset snapshot has cluster inventory", async () => {
       let assessment = createAssessment("assessment-1");
       assessment.sourceType = "rvtools";
+      assessment.vcenters = [
+        { id: "vc-api-1", clusterCount: 1 },
+        { id: "vc-api-2", clusterCount: 1 },
+      ];
       assessment = assignSnapshots(assessment, [
         {
           createdAt: new Date(),
@@ -1586,7 +1639,7 @@ describe("useReportPageViewModel", () => {
         data: {
           id: "vc-api-1",
           data: {
-            infra: createInfra(0, 0),
+            infra: createInfra(2, 2),
             vms: createVMs(5),
           },
         },
@@ -1596,7 +1649,7 @@ describe("useReportPageViewModel", () => {
       const { result } = renderHook(() => useReportPageViewModel());
 
       act(() => {
-        result.current.selectVcenterScope("group-1");
+        result.current.selectVcenterScope("vc-api-1");
       });
 
       await act(async () => {

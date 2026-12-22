@@ -1,5 +1,4 @@
 import type {
-  AssessmentSubsetInventory,
   AssessmentVCenterV2,
   Infra,
   InventoryData,
@@ -10,6 +9,7 @@ import {
   type ReportInventorySource,
   reportInventorySourceFromV2,
 } from "./groupInventoryFilter";
+import type { ReportGroupScopeRow } from "./reportGroupScope";
 
 /** Build report-scoped inventory from GET .../vcenters/{vid}. */
 export const vcenterV2ToReportSource = (
@@ -57,7 +57,7 @@ export const clusterVmCountsFromVcenterInfra = (
 };
 
 const subsetMatchesVcenter = (
-  entry: AssessmentSubsetInventory,
+  entry: ReportGroupScopeRow,
   vcenterId: string,
 ): boolean =>
   entry.vcenterId === vcenterId ||
@@ -65,28 +65,24 @@ const subsetMatchesVcenter = (
   entry.id === vcenterId;
 
 /** Discovery VM groups carry a display name and a group id distinct from the vCenter id. */
-const isDiscoveryVmGroupSubset = (entry: AssessmentSubsetInventory): boolean =>
+const isDiscoveryVmGroupSubset = (entry: ReportGroupScopeRow): boolean =>
   Boolean(entry.name?.trim()) && entry.id !== entry.vcenterId;
 
 export const resolveGroupsInventoryForVcenter = (
-  groupsInventories: AssessmentSubsetInventory[],
+  scopeRows: ReportGroupScopeRow[],
   vcenterId: string | undefined,
   selectedGroupId = "all",
+  selectedGroupInventory?: ReportInventorySource,
 ): ReportInventorySource | undefined => {
   if (!vcenterId) {
     return undefined;
   }
 
   if (selectedGroupId !== "all") {
-    const subset = groupsInventories.find(
-      (entry) => entry.id === selectedGroupId,
-    );
-    return subset?.inventory
-      ? reportInventorySourceFromV2(subset.inventory)
-      : undefined;
+    return selectedGroupInventory;
   }
 
-  const matchingSubsets = groupsInventories.filter((entry) =>
+  const matchingSubsets = scopeRows.filter((entry) =>
     subsetMatchesVcenter(entry, vcenterId),
   );
   if (matchingSubsets.length === 0) {

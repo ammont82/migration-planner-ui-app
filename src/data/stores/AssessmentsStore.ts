@@ -1,5 +1,6 @@
 import {
   type AssessmentApiInterface,
+  type AssessmentGroup,
   type AssessmentV2,
   type AssessmentV2Summary,
   type AssessmentVCenterV2,
@@ -132,6 +133,18 @@ export class AssessmentsStore
       return await this.api.getVcenter({ id, vid }, initOverrides);
     } catch (err) {
       throw await parseApiError(err, "Failed to fetch vCenter inventory");
+    }
+  }
+
+  async getSubsetGroupInventory(
+    id: string,
+    gid: string,
+    initOverrides?: RequestInit | InitOverrideFunction,
+  ): Promise<AssessmentGroup> {
+    try {
+      return await this.api.getSubsetGroupInventory({ id, gid }, initOverrides);
+    } catch (err) {
+      throw await parseApiError(err, "Failed to fetch group inventory");
     }
   }
 

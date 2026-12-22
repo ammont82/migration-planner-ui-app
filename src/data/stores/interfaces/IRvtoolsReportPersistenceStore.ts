@@ -1,6 +1,5 @@
-import type { AssessmentSubsetInventory } from "@openshift-migration-advisor/planner-sdk";
-
 import type { ExternalStore } from "../../../lib/mvvm/ExternalStore";
+import type { ReportGroupScopeRow } from "../../../ui/report/helpers/reportGroupScope";
 import type { RvtoolsFileUploadResult } from "../JobsStore";
 import type { RvtoolsPendingUploadBatch } from "../rvtoolsLocalPersistence";
 
@@ -22,7 +21,7 @@ export interface IRvtoolsReportPersistenceStore extends ExternalStore<RvtoolsRep
   syncForReport(
     assessmentId: string | undefined,
     sourceType: string | undefined,
-    subsetInventories: AssessmentSubsetInventory[],
+    subsetInventories: ReportGroupScopeRow[],
   ): void;
   applyUploadOutcome(
     assessmentId: string,

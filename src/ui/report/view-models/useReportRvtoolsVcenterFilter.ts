@@ -1,7 +1,4 @@
-import type {
-  AssessmentSubsetInventory,
-  SubResource,
-} from "@openshift-migration-advisor/planner-sdk";
+import type { VCenterSummary } from "@openshift-migration-advisor/planner-sdk";
 import { useCallback, useMemo, useState } from "react";
 
 import {
@@ -17,17 +14,15 @@ import {
 export const useReportRvtoolsVcenterFilter = ({
   assessmentId,
   assessmentSourceType,
-  groupsInventories,
   assessmentVcenters,
   resetClusterSelection,
 }: {
   assessmentId: string | undefined;
   assessmentSourceType: string | undefined;
-  groupsInventories: AssessmentSubsetInventory[] | undefined;
-  assessmentVcenters?: SubResource[];
+  assessmentVcenters?: VCenterSummary[];
   resetClusterSelection: () => void;
 }): {
-  rvtoolsSubsetInventories: AssessmentSubsetInventory[];
+  rvtoolsSubsetInventories: ReturnType<typeof rvtoolsVcenterScopeInventories>;
   rvtoolsEffectiveVcenterSubsetId: string;
   scopedVcenterApiId: string | undefined;
   rvtoolsVcenterFilterView: GroupViewModel;
@@ -38,13 +33,9 @@ export const useReportRvtoolsVcenterFilter = ({
 } => {
   const [isVcenterSelectOpen, setVcenterSelectOpen] = useState(false);
   const rvtoolsSubsetInventories = useMemo(
-    (): AssessmentSubsetInventory[] =>
-      rvtoolsVcenterScopeInventories(
-        assessmentSourceType,
-        groupsInventories,
-        assessmentVcenters,
-      ),
-    [assessmentSourceType, assessmentVcenters, groupsInventories],
+    () =>
+      rvtoolsVcenterScopeInventories(assessmentSourceType, assessmentVcenters),
+    [assessmentSourceType, assessmentVcenters],
   );
 
   const [

@@ -1,10 +1,9 @@
-import type { AssessmentSubsetInventory } from "@openshift-migration-advisor/planner-sdk";
-
 import { ALL_VMS_GROUP_ID } from "./groupViewModel";
+import type { ReportGroupScopeRow } from "./reportGroupScope";
 
 /** v2 path parameter `vid` for the selected subset (vCenter inventory). */
 export const resolveSubsetVcenterApiId = (
-  subsetInventories: AssessmentSubsetInventory[],
+  subsetInventories: ReportGroupScopeRow[],
   selectedGroupId: string,
 ): string | undefined => {
   if (selectedGroupId === ALL_VMS_GROUP_ID) {

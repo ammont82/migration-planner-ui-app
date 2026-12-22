@@ -1,15 +1,15 @@
-import type { AssessmentSubsetInventory } from "@openshift-migration-advisor/planner-sdk";
 import { describe, expect, it } from "vitest";
 
 import { makeInventoryV2 } from "../../../../test-utils/assessmentApiFixtures";
 import { ALL_VMS_GROUP_ID } from "../groupViewModel";
+import type { ReportGroupScopeRow } from "../reportGroupScope";
 import {
   resolveRvtoolsEffectiveVcenterSubsetId,
   resolveRvtoolsScopedVcenterApiId,
   rvtoolsVcenterScopeInventories,
 } from "../rvtoolsReportInventoryScope";
 
-const subset = (id: string, vcenterId: string): AssessmentSubsetInventory => ({
+const subset = (id: string, vcenterId: string): ReportGroupScopeRow => ({
   id,
   name: id,
   vcenterId,
@@ -19,29 +19,29 @@ const subset = (id: string, vcenterId: string): AssessmentSubsetInventory => ({
 });
 
 describe("rvtoolsReportInventoryScope", () => {
-  it("returns SDK group inventories only for rvtools source type", () => {
-    const rows = [subset("a", "vc-1")];
-    expect(rvtoolsVcenterScopeInventories("rvtools", rows)).toEqual(rows);
-    expect(rvtoolsVcenterScopeInventories("source", rows)).toEqual([]);
+  it("returns vCenter scope rows only for rvtools source type", () => {
+    expect(
+      rvtoolsVcenterScopeInventories("rvtools", [
+        { id: "vc-1", clusterCount: 1 },
+      ]),
+    ).toEqual([expect.objectContaining({ id: "vc-1", vcenterId: "vc-1" })]);
+    expect(
+      rvtoolsVcenterScopeInventories("source", [
+        { id: "vc-1", clusterCount: 1 },
+      ]),
+    ).toEqual([]);
   });
 
-  it("builds vCenter scope rows from v2 vcenters when groupsInventories are absent", () => {
-    const existingGroups = [subset("legacy", "vc-1")];
-
+  it("builds vCenter scope rows from v2 vCenter summaries", () => {
     expect(
-      rvtoolsVcenterScopeInventories("rvtools", undefined, [
-        { id: "vc-api-1" },
-        { id: "vc-api-2" },
+      rvtoolsVcenterScopeInventories("rvtools", [
+        { id: "vc-api-1", clusterCount: 2 },
+        { id: "vc-api-2", clusterCount: 1 },
       ]),
     ).toEqual([
       expect.objectContaining({ id: "vc-api-1", vcenterId: "vc-api-1" }),
       expect.objectContaining({ id: "vc-api-2", vcenterId: "vc-api-2" }),
     ]);
-    expect(
-      rvtoolsVcenterScopeInventories("rvtools", existingGroups, [
-        { id: "vc-new" },
-      ]),
-    ).toEqual(existingGroups);
   });
 
   it("auto-selects the only vCenter subset", () => {

@@ -20,6 +20,8 @@ interface Props {
   clusterFound?: boolean;
   vcenterVersion?: string;
   vcenterId?: string;
+  /** When false, cluster details are only meaningful for a single vCenter scope. */
+  showClusterDetails?: boolean;
 }
 
 export const InventoryDetailsPanel: React.FC<Props> = ({
@@ -29,6 +31,7 @@ export const InventoryDetailsPanel: React.FC<Props> = ({
   clusterFound = true,
   vcenterVersion,
   vcenterId,
+  showClusterDetails = true,
 }) => {
   const { infrastructureSummary, clusterDetailRows, selectedClusterDetails } =
     useDashboardViewModel({
@@ -57,11 +60,13 @@ export const InventoryDetailsPanel: React.FC<Props> = ({
         <InfrastructureSummary summary={infrastructureSummary} />
       </GridItem>
       <GridItem>
-        <VCenterClusterDetails
-          isAggregateView={isAggregateView}
-          rows={clusterDetailRows}
-          details={selectedClusterDetails}
-        />
+        {showClusterDetails ? (
+          <VCenterClusterDetails
+            isAggregateView={isAggregateView}
+            rows={clusterDetailRows}
+            details={selectedClusterDetails}
+          />
+        ) : null}
       </GridItem>
       <GridItem>
         <EsxiHostHardwareDetails hosts={infra.hosts} />

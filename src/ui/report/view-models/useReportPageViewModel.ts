@@ -1,6 +1,6 @@
 import { useInjection } from "@openshift-migration-advisor/ioc";
 import type {
-  AssessmentSubsetInventory,
+  AssessmentGroup,
   AssessmentV2,
   Infra,
   InventoryData,
@@ -54,6 +54,7 @@ import {
   hasClusterResourcesForExport,
 } from "../helpers/reportExportEligibility";
 import type { ReportScopeCounts } from "../helpers/reportScopeSummary";
+import { rvtoolsVcenterScopeInventories } from "../helpers/rvtoolsReportInventoryScope";
 import { isRecommendationToolAvailable } from "../views/migration-recommendations/constants";
 import {
   type RecommendationToolId,
@@ -279,16 +280,14 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     setSavedSizingDataMap((prev) => ({ ...prev, [storageKey]: data }));
   }, []);
 
-  const subsetInventories = useMemo((): AssessmentSubsetInventory[] => {
-    const groupsInventories = assessment?.groupsInventories ?? [];
-    // VM group filter applies to discovery OVA assessments only (see isUploadedFileSourceType).
+  const agentGroupSummaries = useMemo(() => {
     if (
       !assessment?.sourceType ||
       isUploadedFileSourceType(String(assessment.sourceType))
     ) {
       return [];
     }
-    return groupsInventories;
+    return assessment.groups ?? [];
   }, [assessment]);
 
   const fullInventory = useMemo(
@@ -304,6 +303,15 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     setSelectedRecommendationTool(null);
   }, []);
 
+  const [loadedAgentGroup, setLoadedAgentGroup] = useState<
+    | {
+        assessmentId: string;
+        groupId: string;
+        response: AssessmentGroup;
+      }
+    | undefined
+  >();
+
   const {
     selectedGroupId,
     groupView,
@@ -312,10 +320,55 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
     setIsGroupSelectOpen,
     selectGroup,
   } = useGroupInventoryFilter({
-    subsetInventories,
+    groupSummaries: agentGroupSummaries,
+    loadedGroupDetail:
+      loadedAgentGroup && loadedAgentGroup.assessmentId === id
+        ? {
+            groupId: loadedAgentGroup.groupId,
+            response: loadedAgentGroup.response,
+          }
+        : undefined,
     fullInventory,
-    onGroupChange: resetClusterSelection,
+    onGroupChange: () => {
+      setLoadedAgentGroup(undefined);
+      resetClusterSelection();
+    },
   });
+
+  useEffect(() => {
+    if (!id || selectedGroupId === ALL_VMS_GROUP_ID) {
+      return;
+    }
+    let cancelled = false;
+    void assessmentsStore
+      .getSubsetGroupInventory(id, selectedGroupId)
+      .then((response) => {
+        if (!cancelled) {
+          setLoadedAgentGroup({
+            assessmentId: id,
+            groupId: selectedGroupId,
+            response,
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadedAgentGroup(undefined);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [assessmentsStore, id, selectedGroupId]);
+
+  const rvtoolsScopeRows = useMemo(
+    () =>
+      rvtoolsVcenterScopeInventories(
+        assessment?.sourceType,
+        assessment?.vcenters,
+      ),
+    [assessment?.sourceType, assessment?.vcenters],
+  );
 
   const {
     rvtoolsSubsetInventories,
@@ -328,7 +381,6 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
   } = useReportRvtoolsVcenterFilter({
     assessmentId: id,
     assessmentSourceType: assessment?.sourceType,
-    groupsInventories: assessment?.groupsInventories,
     assessmentVcenters: assessment?.vcenters,
     resetClusterSelection,
   });
@@ -341,7 +393,7 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
   } = useReportRvtoolsPersistence({
     assessmentId: id,
     sourceType: assessment?.sourceType,
-    subsetInventories,
+    subsetInventories: rvtoolsScopeRows,
   });
 
   const rvtoolsUploadJob = useReportRvtoolsUploadJob({
@@ -630,8 +682,8 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
   }, [clusters, savedSizingDataMap, selectedClusterId]);
 
   const rvtoolsRemainingFileSlots = useMemo(
-    () => Math.max(0, MAX_RVTOOLS_FILES - subsetInventories.length),
-    [subsetInventories.length],
+    () => Math.max(0, MAX_RVTOOLS_FILES - rvtoolsScopeRows.length),
+    [rvtoolsScopeRows.length],
   );
 
   // ---- Return --------------------------------------------------------------

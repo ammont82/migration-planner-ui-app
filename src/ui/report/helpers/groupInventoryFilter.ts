@@ -1,5 +1,6 @@
 import type {
-  AssessmentSubsetInventory,
+  AssessmentGroup,
+  GroupSummary,
   Infra,
   InventoryData,
   InventoryV2,
@@ -42,12 +43,12 @@ export const reportInventorySourceFromV2 = (
 
 export const resolveEffectiveGroupId = (
   userSelectedGroupId: string | null,
-  subsetInventories: AssessmentSubsetInventory[],
+  groupSummaries: GroupSummary[],
 ): string => {
   if (userSelectedGroupId !== null) {
     const isValidSelection =
       userSelectedGroupId === ALL_VMS_GROUP_ID ||
-      subsetInventories.some((subset) => subset.id === userSelectedGroupId);
+      groupSummaries.some((group) => group.id === userSelectedGroupId);
     if (isValidSelection) {
       return userSelectedGroupId;
     }
@@ -57,16 +58,14 @@ export const resolveEffectiveGroupId = (
 
 export const resolveActiveInventory = (
   selectedGroupId: string,
-  subsetInventories: AssessmentSubsetInventory[],
+  loadedGroup: AssessmentGroup | undefined,
   fullInventory: ReportInventorySource | undefined,
 ): ReportInventorySource | undefined => {
   if (selectedGroupId !== ALL_VMS_GROUP_ID) {
-    const subset = subsetInventories.find(
-      (entry) => entry.id === selectedGroupId,
-    );
-    if (subset?.inventory) {
-      return reportInventorySourceFromV2(subset.inventory);
+    if (!loadedGroup) {
+      return undefined;
     }
+    return reportInventorySourceFromV2(loadedGroup.data);
   }
   return fullInventory;
 };

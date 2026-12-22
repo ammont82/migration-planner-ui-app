@@ -7,9 +7,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   makeAssessmentV2,
+  makeClusterSummary,
   makeInventoryV2,
 } from "../../../../test-utils/assessmentApiFixtures";
 import type { SizingPdfData } from "../../helpers/clusterSizingPdfExport";
+import { clusterSummaryToInventoryData } from "../../helpers/clusterSummaryInventory";
 import { mockClusterRequirementsResponse } from "../../views/cluster-sizer/__tests__/mocks/ClusterRequirementsResponse.mock";
 import { EXAMPLE_FORM_VALUES } from "../../views/example-data/clusterSizingFixture";
 import { useReportPageViewModel2 } from "../useReportPageViewModel2";
@@ -38,6 +40,7 @@ const {
       getDetailsSnapshot: vi.fn(() => assessmentDetails.current),
       get: vi.fn().mockResolvedValue(undefined),
       getVcenter: vi.fn(),
+      getSubsetGroupInventory: vi.fn(),
       getVcenterCluster: vi.fn(),
       getVcenterClusterAsInventoryV2: vi.fn(),
     },
@@ -62,6 +65,7 @@ describe("useReportPageViewModel2", () => {
     mockAssessmentDetails.current = new Map();
     mockRouteId.current = "assessment-1";
     mockAssessmentsStore.getVcenter.mockReset();
+    mockAssessmentsStore.getSubsetGroupInventory.mockReset();
     mockAssessmentsStore.getVcenterCluster.mockReset();
     mockAssessmentsStore.getVcenterClusterAsInventoryV2.mockReset();
     mockAssessmentsStore.getVcenterCluster.mockImplementation(
@@ -90,16 +94,7 @@ describe("useReportPageViewModel2", () => {
         "assessment-1",
         makeAssessmentV2({
           id: "assessment-1",
-          groupsInventories: [
-            {
-              id: "group-1",
-              name: "Group 1",
-              vcenterId: "vc-1",
-              vmsCount: 1,
-              inventory: makeInventoryV2(),
-              createdAt: new Date(),
-            },
-          ],
+          groups: [{ id: "group-1" }],
         }),
       ],
     ]);
@@ -109,10 +104,7 @@ describe("useReportPageViewModel2", () => {
     expect(result.current.filters.isGroupSelectVisible).toBe(true);
 
     mockAssessmentDetails.current = new Map([
-      [
-        "assessment-1",
-        makeAssessmentV2({ id: "assessment-1", groupsInventories: [] }),
-      ],
+      ["assessment-1", makeAssessmentV2({ id: "assessment-1", groups: [] })],
     ]);
     rerender();
 
@@ -138,7 +130,7 @@ describe("useReportPageViewModel2", () => {
     ).not.toHaveBeenCalled();
   });
 
-  it("displays the selected group inventory", () => {
+  it("displays the selected group inventory", async () => {
     const groupInventory = makeInventoryV2({ id: "group-inventory" });
     groupInventory.data.infra.clustersPerDatacenter = [1];
     mockAssessmentDetails.current = new Map([
@@ -147,29 +139,33 @@ describe("useReportPageViewModel2", () => {
         makeAssessmentV2({
           id: "assessment-1",
           totalClusters: 3,
-          vcenters: [{ id: "vc-1" }, { id: "vc-2" }],
-          groupsInventories: [
-            {
-              id: "group-1",
-              name: "Group 1",
-              vcenterId: "vc-1",
-              vmsCount: 1,
-              inventory: groupInventory,
-              createdAt: new Date(),
-            },
+          vcenters: [
+            { id: "vc-1", clusterCount: 1 },
+            { id: "vc-2", clusterCount: 1 },
           ],
+          groups: [{ id: "group-1" }],
         }),
       ],
     ]);
+    mockAssessmentsStore.getSubsetGroupInventory.mockResolvedValue({
+      data: groupInventory,
+      clusters: [],
+    });
 
     const { result } = renderHook(() => useReportPageViewModel2());
     act(() => result.current.filters.onSelectGroupOption("group-1"));
 
-    expect(result.current.reportDisplay).toMatchObject({
-      scope: "group",
-      vcenterId: "vc-1",
+    await waitFor(() => {
+      expect(result.current.reportDisplay).toMatchObject({
+        scope: "group",
+        vcenterId: "group-inventory",
+      });
     });
     expect(result.current.reportDisplay?.inventory).toBe(groupInventory);
+    expect(mockAssessmentsStore.getSubsetGroupInventory).toHaveBeenCalledWith(
+      "assessment-1",
+      "group-1",
+    );
     expect(result.current.reportDisplay).not.toHaveProperty("clusters");
     expect(result.current.filters.filteredReportCounts).toMatchObject({
       vcenterCount: 1,
@@ -179,17 +175,11 @@ describe("useReportPageViewModel2", () => {
   });
 
   it("sorts cluster options by VM count descending", async () => {
-    const embeddedClusters = {
-      "cluster-alpha": { vms: { total: 10 } },
-      "cluster-zulu": { vms: { total: 288 } },
-      "cluster-mid": { vms: { total: 285 } },
-    };
     const vcenterInventory = makeInventoryV2({
       id: "vc-1",
       data: {
         infra: { totalHosts: 1, networks: [], datastores: [] },
         vms: { total: 583 },
-        clusters: embeddedClusters,
       } as unknown as InventoryData,
     });
     mockAssessmentDetails.current = new Map([
@@ -198,9 +188,18 @@ describe("useReportPageViewModel2", () => {
     mockAssessmentsStore.getVcenter.mockResolvedValue({
       data: vcenterInventory,
       clusters: [
-        { id: "cluster-alpha" },
-        { id: "cluster-mid" },
-        { id: "cluster-zulu" },
+        makeClusterSummary({
+          id: "cluster-alpha",
+          vmCount: 10,
+        }),
+        makeClusterSummary({
+          id: "cluster-mid",
+          vmCount: 285,
+        }),
+        makeClusterSummary({
+          id: "cluster-zulu",
+          vmCount: 288,
+        }),
       ],
     });
 
@@ -212,7 +211,41 @@ describe("useReportPageViewModel2", () => {
         result.current.filters.clusterOptions.map((option) => option.id),
       ).toEqual(["all", "cluster-zulu", "cluster-mid", "cluster-alpha"]);
     });
-    expect(mockAssessmentsStore.getVcenterCluster).toHaveBeenCalled();
+    expect(mockAssessmentsStore.getVcenterCluster).not.toHaveBeenCalled();
+  });
+
+  it("exposes vCenter cluster summaries for inventory details without per-cluster GETs", async () => {
+    const clusterASummary = makeClusterSummary({
+      id: "cluster-a",
+      vmCount: 42,
+      hostCount: 4,
+    });
+    const clusterBSummary = makeClusterSummary({
+      id: "cluster-b",
+      vmCount: 3,
+      hostCount: 1,
+    });
+    mockAssessmentDetails.current = new Map([
+      ["assessment-1", makeAssessmentV2({ id: "assessment-1" })],
+    ]);
+    mockAssessmentsStore.getVcenter.mockResolvedValue({
+      data: makeInventoryV2({ id: "vc-1" }),
+      clusters: [clusterASummary, clusterBSummary],
+    });
+
+    const { result } = renderHook(() => useReportPageViewModel2());
+    act(() => result.current.filters.onSelectVCenterOption("vc-1"));
+
+    await waitFor(() => {
+      expect(result.current.inventoryDetails?.clusters?.["cluster-a"]).toEqual(
+        clusterSummaryToInventoryData(clusterASummary),
+      );
+    });
+    expect(result.current.inventoryDetails?.isAggregateView).toBe(true);
+    expect(
+      Object.keys(result.current.inventoryDetails?.clusters ?? {}),
+    ).toEqual(["cluster-a", "cluster-b"]);
+    expect(mockAssessmentsStore.getVcenterCluster).not.toHaveBeenCalled();
   });
 
   it("loads and displays the selected vCenter inventory", async () => {
@@ -226,7 +259,10 @@ describe("useReportPageViewModel2", () => {
         makeAssessmentV2({
           id: "assessment-1",
           totalClusters: 3,
-          vcenters: [{ id: "vc-1" }, { id: "vc-2" }],
+          vcenters: [
+            { id: "vc-1", clusterCount: 1 },
+            { id: "vc-2", clusterCount: 1 },
+          ],
         }),
       ],
     ]);
@@ -384,7 +420,10 @@ describe("useReportPageViewModel2", () => {
     const second = makeAssessmentV2({
       id: "assessment-2",
       data: makeInventoryV2({ id: "vc-2" }),
-      vcenters: [{ id: "vc-1" }, { id: "vc-2" }],
+      vcenters: [
+        { id: "vc-1", clusterCount: 1 },
+        { id: "vc-2", clusterCount: 1 },
+      ],
     });
     mockAssessmentDetails.current = new Map([
       ["assessment-1", first],

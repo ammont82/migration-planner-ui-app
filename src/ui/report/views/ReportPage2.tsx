@@ -317,6 +317,7 @@ const ReportPage2Content: React.FC = () => {
                     vms={vm.reportDisplay.inventory.data.vms}
                     cpuCores={vm.reportDisplay.inventory.data.vms.cpuCores}
                     ramGB={vm.reportDisplay.inventory.data.vms.ramGB}
+                    clusters={vm.inventoryDetails?.clusters}
                     isAggregateView={vm.reportDisplay.scope !== "cluster"}
                     vcenterId={vm.reportDisplay.vcenterId}
                     vcenterVersion={vm.reportDisplay.vcenterVersion}
@@ -352,7 +353,16 @@ const ReportPage2Content: React.FC = () => {
                 ) : vm.reportDisplay ? (
                   <InventoryDetailsPanel
                     infra={vm.reportDisplay.inventory.data.infra}
-                    isAggregateView={vm.reportDisplay.scope !== "cluster"}
+                    clusters={vm.inventoryDetails?.clusters}
+                    isAggregateView={
+                      vm.inventoryDetails?.isAggregateView ??
+                      vm.reportDisplay.scope !== "cluster"
+                    }
+                    clusterFound={vm.inventoryDetails?.clusterFound ?? true}
+                    showClusterDetails={
+                      vm.reportDisplay.scope === "vcenter" ||
+                      vm.reportDisplay.scope === "cluster"
+                    }
                     vcenterId={vm.reportDisplay.vcenterId}
                     vcenterVersion={vm.reportDisplay.vcenterVersion}
                   />

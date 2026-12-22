@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { formatAssessmentDateTime } from "../../../../lib/common/Time";
 import { makeAssessmentV2Summary } from "../../../../test-utils/assessmentApiFixtures";
-import { Columns } from "../AssessmentsTable";
 import { AssessmentsList } from "../AssessmentsList";
+import { Columns } from "../AssessmentsTable";
 
 vi.mock("react-router-dom", () => ({
   Link: ({

@@ -1,11 +1,9 @@
-import type {
-  AssessmentSubsetInventory,
-  InventoryData,
-} from "@openshift-migration-advisor/planner-sdk";
+import type { InventoryData } from "@openshift-migration-advisor/planner-sdk";
 import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { makeInventoryV2 } from "../../../../test-utils/assessmentApiFixtures";
+import type { ReportGroupScopeRow } from "../../helpers/reportGroupScope";
 import {
   countEmbeddedClustersAcrossSubsets,
   useRvtoolsAllVcentersClusterCount,
@@ -15,7 +13,7 @@ const subset = (
   id: string,
   vcenterId: string,
   clusterIds: string[] = [],
-): AssessmentSubsetInventory => ({
+): ReportGroupScopeRow => ({
   id,
   name: id,
   vcenterId,

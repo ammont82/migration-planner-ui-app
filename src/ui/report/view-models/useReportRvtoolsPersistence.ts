@@ -1,11 +1,11 @@
 import { useInjection } from "@openshift-migration-advisor/ioc";
-import type { AssessmentSubsetInventory } from "@openshift-migration-advisor/planner-sdk";
 import { useCallback, useState, useSyncExternalStore } from "react";
 
 import { Symbols } from "../../../config/Dependencies";
 import type { IRvtoolsReportPersistenceStore } from "../../../data/stores/interfaces/IRvtoolsReportPersistenceStore";
 import type { RvtoolsReportPersistenceSnapshot } from "../../../data/stores/interfaces/IRvtoolsReportPersistenceStore";
 import type { RvtoolsPendingUploadBatch } from "../../../data/stores/rvtoolsLocalPersistence";
+import type { ReportGroupScopeRow } from "../helpers/reportGroupScope";
 
 export const useReportRvtoolsPersistence = ({
   assessmentId,
@@ -14,7 +14,7 @@ export const useReportRvtoolsPersistence = ({
 }: {
   assessmentId: string | undefined;
   sourceType: string | undefined;
-  subsetInventories: AssessmentSubsetInventory[];
+  subsetInventories: ReportGroupScopeRow[];
 }): {
   persistenceStore: IRvtoolsReportPersistenceStore;
   rvtoolsPendingUploadBatches: RvtoolsPendingUploadBatch[];

@@ -1,9 +1,29 @@
 import type {
   AssessmentV2,
   AssessmentV2Summary,
+  ClusterSummary,
   InventoryData,
   InventoryV2,
+  VCenterSummary,
 } from "@openshift-migration-advisor/planner-sdk";
+
+export const makeVCenterSummary = (
+  overrides: Partial<VCenterSummary> = {},
+): VCenterSummary => ({
+  id: "vc-1",
+  clusterCount: 1,
+  ...overrides,
+});
+
+export const makeClusterSummary = (
+  overrides: Partial<ClusterSummary> = {},
+): ClusterSummary => ({
+  id: "cluster-a",
+  vcenterId: "vc-1",
+  vmCount: 1,
+  hostCount: 1,
+  ...overrides,
+});
 
 export const makeInventoryV2 = (
   overrides: Partial<InventoryV2> = {},
@@ -38,6 +58,6 @@ export const makeAssessmentV2 = (
   sourceType: "inventory",
   data: makeInventoryV2(),
   totalClusters: 1,
-  vcenters: [{ id: "vc-1" }],
+  vcenters: [makeVCenterSummary()],
   ...overrides,
 });

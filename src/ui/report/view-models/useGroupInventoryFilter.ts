@@ -1,5 +1,6 @@
 import type {
-  AssessmentSubsetInventory,
+  AssessmentGroup,
+  GroupSummary,
   Inventory,
 } from "@openshift-migration-advisor/planner-sdk";
 import { useCallback, useMemo, useState } from "react";
@@ -29,11 +30,16 @@ export interface GroupInventoryFilterState {
 }
 
 export const useGroupInventoryFilter = ({
-  subsetInventories,
+  groupSummaries,
+  loadedGroupDetail,
+  resolveLoadedGroup,
   fullInventory,
   onGroupChange,
 }: {
-  subsetInventories: AssessmentSubsetInventory[];
+  groupSummaries: GroupSummary[];
+  loadedGroupDetail?:
+    { groupId: string; response: AssessmentGroup } | undefined;
+  resolveLoadedGroup?: (groupId: string) => AssessmentGroup | undefined;
   fullInventory: Inventory | ReportInventorySource | undefined;
   onGroupChange?: () => void;
 }): GroupInventoryFilterState => {
@@ -43,24 +49,42 @@ export const useGroupInventoryFilter = ({
   const [isGroupSelectOpen, setIsGroupSelectOpen] = useState(false);
 
   const selectedGroupId = useMemo(
-    () => resolveEffectiveGroupId(userSelectedGroupId, subsetInventories),
-    [userSelectedGroupId, subsetInventories],
+    () => resolveEffectiveGroupId(userSelectedGroupId, groupSummaries),
+    [userSelectedGroupId, groupSummaries],
+  );
+
+  const loadedGroup = useMemo(() => {
+    if (selectedGroupId === "all") {
+      return undefined;
+    }
+    if (loadedGroupDetail?.groupId === selectedGroupId) {
+      return loadedGroupDetail.response;
+    }
+    return resolveLoadedGroup?.(selectedGroupId);
+  }, [loadedGroupDetail, resolveLoadedGroup, selectedGroupId]);
+
+  const groupVmCountById = useMemo(
+    () =>
+      loadedGroup && selectedGroupId !== "all"
+        ? { [selectedGroupId]: loadedGroup.data.data.vms?.total }
+        : undefined,
+    [loadedGroup, selectedGroupId],
   );
 
   const groupView = useMemo(
     () =>
       buildGroupViewModel({
-        subsetInventories,
+        groupSummaries,
+        groupVmCountById,
         selectedGroupId,
         labelMode: "viewing-group",
       }),
-    [subsetInventories, selectedGroupId],
+    [groupSummaries, groupVmCountById, selectedGroupId],
   );
 
   const activeInventory = useMemo(
-    () =>
-      resolveActiveInventory(selectedGroupId, subsetInventories, fullInventory),
-    [selectedGroupId, subsetInventories, fullInventory],
+    () => resolveActiveInventory(selectedGroupId, loadedGroup, fullInventory),
+    [selectedGroupId, loadedGroup, fullInventory],
   );
 
   const selectGroup = useCallback(

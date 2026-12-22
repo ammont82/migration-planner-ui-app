@@ -42,22 +42,7 @@ export const getAssessmentDataCollectedMs = (
     return fromAssessment;
   }
 
-  const subsets = assessment?.groupsInventories;
-  if (!Array.isArray(subsets) || subsets.length === 0) {
-    return undefined;
-  }
-
-  let newestSubsetMs: number | undefined;
-  for (const subset of subsets) {
-    const ms = timestampToMs(subset.inventory.collectionTime);
-    if (ms === undefined) {
-      continue;
-    }
-    if (newestSubsetMs === undefined || ms > newestSubsetMs) {
-      newestSubsetMs = ms;
-    }
-  }
-  return newestSubsetMs;
+  return undefined;
 };
 
 /** When the assessment was first created / imported into Migration Advisor. */

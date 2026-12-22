@@ -1,5 +1,4 @@
 import type {
-  AssessmentSubsetInventory,
   AssessmentVCenterV2,
   Infra,
   InventoryData,
@@ -7,7 +6,10 @@ import type {
 } from "@openshift-migration-advisor/planner-sdk";
 import { describe, expect, it } from "vitest";
 
-import { makeInventoryV2 } from "../../../../test-utils/assessmentApiFixtures";
+import {
+  makeClusterSummary,
+  makeInventoryV2,
+} from "../../../../test-utils/assessmentApiFixtures";
 import {
   buildClusterInventoryMapForOptions,
   buildClustersMapForOptions,
@@ -20,7 +22,11 @@ import {
   resolveGroupsInventoryForVcenter,
   vcenterV2ToReportSource,
 } from "../assessmentV2Inventory";
-import type { ReportInventorySource } from "../groupInventoryFilter";
+import {
+  type ReportInventorySource,
+  reportInventorySourceFromV2,
+} from "../groupInventoryFilter";
+import type { ReportGroupScopeRow } from "../reportGroupScope";
 
 describe("assessmentV2Inventory", () => {
   const vcenter: AssessmentVCenterV2 = {
@@ -32,7 +38,10 @@ describe("assessmentV2Inventory", () => {
         vms: { total: 10 } as VMs,
       },
     },
-    clusters: [{ id: "cluster-a" }, { id: "cluster-b" }],
+    clusters: [
+      makeClusterSummary({ id: "cluster-a" }),
+      makeClusterSummary({ id: "cluster-b" }),
+    ],
   };
 
   it("maps vCenter v2 payload to report inventory source", () => {
@@ -64,7 +73,7 @@ describe("assessmentV2Inventory", () => {
   });
 
   it("ignores VM group subsets when All VMs is selected", () => {
-    const groups: AssessmentSubsetInventory[] = [
+    const groups: ReportGroupScopeRow[] = [
       {
         id: "group-1",
         name: "Group 1",
@@ -88,14 +97,17 @@ describe("assessmentV2Inventory", () => {
       resolveGroupsInventoryForVcenter(groups, "vc-1", "all"),
     ).toBeUndefined();
     expect(
-      resolveGroupsInventoryForVcenter(groups, "vc-1", "group-1")?.clusters?.[
-        "cluster-a"
-      ]?.vms?.total,
+      resolveGroupsInventoryForVcenter(
+        groups,
+        "vc-1",
+        "group-1",
+        reportInventorySourceFromV2(groups[0].inventory),
+      )?.clusters?.["cluster-a"]?.vms?.total,
     ).toBe(10);
   });
 
   it("uses a single RVTools vCenter subset when All VMs is selected", () => {
-    const groups: AssessmentSubsetInventory[] = [
+    const groups: ReportGroupScopeRow[] = [
       {
         id: "subset-1",
         name: "",

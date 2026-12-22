@@ -1,6 +1,5 @@
-import type { AssessmentSubsetInventory } from "@openshift-migration-advisor/planner-sdk";
-
 import { ExternalStoreBase } from "../../lib/mvvm/ExternalStore";
+import type { ReportGroupScopeRow } from "../../ui/report/helpers/reportGroupScope";
 import type {
   IRvtoolsReportPersistenceStore,
   RvtoolsReportPersistenceSnapshot,
@@ -46,7 +45,7 @@ export class RvtoolsReportPersistenceStore
   syncForReport(
     assessmentId: string | undefined,
     sourceType: string | undefined,
-    _subsetInventories: AssessmentSubsetInventory[],
+    _subsetInventories: ReportGroupScopeRow[],
   ): void {
     if (!assessmentId || sourceType !== "rvtools") {
       if (

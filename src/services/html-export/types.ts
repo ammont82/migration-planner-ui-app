@@ -6,12 +6,13 @@
  */
 
 import type {
-  AssessmentSubsetInventory,
   Infra,
   InventoryData as ApiInventoryData,
   VMs,
 } from "@openshift-migration-advisor/planner-sdk";
 import type { OsInfoSupportTierEnum } from "@openshift-migration-advisor/planner-sdk";
+
+import type { ReportGroupScopeRow } from "../../ui/report/helpers/reportGroupScope";
 
 // OS Information
 export interface OSInfo {
@@ -122,5 +123,5 @@ export interface SnapshotLike {
     };
     clusters?: Record<string, unknown> | { [key: string]: ApiInventoryData };
   };
-  subsetInventories?: AssessmentSubsetInventory[] | null;
+  subsetInventories?: ReportGroupScopeRow[] | null;
 }

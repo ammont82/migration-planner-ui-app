@@ -1,4 +1,5 @@
 import type {
+  AssessmentGroup,
   AssessmentV2,
   AssessmentV2Summary,
   AssessmentVCenterV2,
@@ -54,6 +55,11 @@ export interface IAssessmentsStore extends ExternalStore<
     vid: string,
     initOverrides?: RequestInit | InitOverrideFunction,
   ): Promise<AssessmentVCenterV2>;
+  getSubsetGroupInventory(
+    id: string,
+    gid: string,
+    initOverrides?: RequestInit | InitOverrideFunction,
+  ): Promise<AssessmentGroup>;
   getVcenterCluster(
     id: string,
     vid: string,

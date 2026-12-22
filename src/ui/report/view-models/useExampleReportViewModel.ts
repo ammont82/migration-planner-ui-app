@@ -72,6 +72,20 @@ export function useExampleReportViewModel(): ExampleReportVM {
     () => getExampleSubsetInventories(fullInventory),
     [fullInventory],
   );
+  const groupSummaries = useMemo(
+    () => subsetInventories.map((subset) => ({ id: subset.id })),
+    [subsetInventories],
+  );
+  const resolveExampleLoadedGroup = useCallback(
+    (groupId: string) => {
+      const subset = subsetInventories.find((entry) => entry.id === groupId);
+      if (!subset) {
+        return undefined;
+      }
+      return { data: subset.inventory, clusters: [] };
+    },
+    [subsetInventories],
+  );
 
   const [userSelectedClusterId, setUserSelectedClusterId] = useState<
     string | null
@@ -95,7 +109,8 @@ export function useExampleReportViewModel(): ExampleReportVM {
     setIsGroupSelectOpen,
     handleGroupSelect,
   } = useGroupInventoryFilter({
-    subsetInventories,
+    groupSummaries,
+    resolveLoadedGroup: resolveExampleLoadedGroup,
     fullInventory,
     onGroupChange: resetClusterSelection,
   });

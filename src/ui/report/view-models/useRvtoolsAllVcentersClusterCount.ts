@@ -1,4 +1,3 @@
-import type { AssessmentSubsetInventory } from "@openshift-migration-advisor/planner-sdk";
 import { useEffect, useMemo, useState } from "react";
 
 import type { IAssessmentsStore } from "../../../data/stores/interfaces/IAssessmentsStore";
@@ -8,11 +7,12 @@ import {
   mergeClusterIds,
 } from "../helpers/assessmentV2Inventory";
 import { reportInventorySourceFromV2 } from "../helpers/groupInventoryFilter";
+import type { ReportGroupScopeRow } from "../helpers/reportGroupScope";
 import { resolveSubsetVcenterApiId } from "../helpers/resolveSubsetVcenterApiId";
 
 /** Cluster count embedded in SDK group inventories (no v2 fetch). */
 export const countEmbeddedClustersAcrossSubsets = (
-  subsets: AssessmentSubsetInventory[],
+  subsets: ReportGroupScopeRow[],
 ): number =>
   mergeClusterIds(
     ...subsets.map((subset) =>
@@ -35,7 +35,7 @@ export const useRvtoolsAllVcentersClusterCount = ({
 }: {
   enabled: boolean;
   assessmentId: string | undefined;
-  subsets: AssessmentSubsetInventory[];
+  subsets: ReportGroupScopeRow[];
   assessmentsStore: IAssessmentsStore;
 }): number | undefined => {
   const vcenterApiIds = useMemo((): string[] => {

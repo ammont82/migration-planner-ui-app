@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   makeAssessmentV2,
   makeAssessmentV2Summary,
-  makeInventoryV2,
+  makeVCenterSummary,
 } from "../../../test-utils/assessmentApiFixtures";
 import { AssessmentsStore } from "../AssessmentsStore";
 
@@ -85,14 +85,20 @@ describe("AssessmentsStore", () => {
       id: "a-1",
       name: "RVTools assessment",
       sourceType: "rvtools",
-      vcenters: [{ id: "vc-1" }, { id: "vc-2" }],
+      vcenters: [
+        makeVCenterSummary({ id: "vc-1" }),
+        makeVCenterSummary({ id: "vc-2" }),
+      ],
     });
     vi.mocked(api.getAssessmentV2).mockResolvedValue(raw);
 
     const result = await store.get("a-1");
 
     expect(result.sourceType).toBe("rvtools");
-    expect(result.vcenters).toEqual([{ id: "vc-1" }, { id: "vc-2" }]);
+    expect(result.vcenters).toEqual([
+      makeVCenterSummary({ id: "vc-1" }),
+      makeVCenterSummary({ id: "vc-2" }),
+    ]);
     expect(api.listAssessmentsV2).not.toHaveBeenCalled();
   });
 
@@ -112,22 +118,10 @@ describe("AssessmentsStore", () => {
   });
 
   it("list() leaves cached detail available when refreshing the summary", async () => {
-    const snapshotCreatedAt = new Date("2026-01-02T12:00:00.000Z");
-    const subsetInventories = [
-      {
-        id: "all",
-        name: "Empty Group",
-        vcenterId: "vc-1",
-        vmsCount: 3,
-        createdAt: snapshotCreatedAt,
-        inventory: makeInventoryV2({ id: "vc-1" }),
-      },
-    ];
-
     const detailed = makeAssessmentV2({
       id: "a-1",
       name: "Detailed",
-      groupsInventories: subsetInventories,
+      groups: [{ id: "all" }],
     });
     vi.mocked(api.getAssessmentV2).mockResolvedValue(detailed);
     await store.get("a-1");
@@ -136,9 +130,9 @@ describe("AssessmentsStore", () => {
     vi.mocked(api.listAssessmentsV2).mockResolvedValue([listed]);
     await store.list();
 
-    expect(store.getDetailsSnapshot().get("a-1")?.groupsInventories).toEqual(
-      subsetInventories,
-    );
+    expect(store.getDetailsSnapshot().get("a-1")?.groups).toEqual([
+      { id: "all" },
+    ]);
   });
 
   it("list() returns SDK summaries without adding detail or derived fields", async () => {
@@ -153,7 +147,7 @@ describe("AssessmentsStore", () => {
     const result = await store.list();
 
     expect(result[0]).toEqual(raw);
-    expect(result[0]).not.toHaveProperty("groupsInventories");
+    expect(result[0]).not.toHaveProperty("groups");
   });
 
   it("getById() returns found item or undefined", async () => {

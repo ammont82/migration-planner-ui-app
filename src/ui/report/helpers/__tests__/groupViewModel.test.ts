@@ -1,4 +1,3 @@
-import type { AssessmentSubsetInventory } from "@openshift-migration-advisor/planner-sdk";
 import { describe, expect, it } from "vitest";
 
 import { makeInventoryV2 } from "../../../../test-utils/assessmentApiFixtures";
@@ -8,10 +7,11 @@ import {
   computeClusterSelectDisabled,
   getSubsetInventoryLabel,
 } from "../groupViewModel";
+import type { ReportGroupScopeRow } from "../reportGroupScope";
 
 const createSubset = (
-  overrides: Partial<AssessmentSubsetInventory> = {},
-): AssessmentSubsetInventory => ({
+  overrides: Partial<ReportGroupScopeRow> = {},
+): ReportGroupScopeRow => ({
   id: "group-1",
   name: "Group 1",
   vcenterId: "vcenter-1",
