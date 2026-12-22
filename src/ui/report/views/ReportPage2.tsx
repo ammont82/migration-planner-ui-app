@@ -24,6 +24,7 @@ import {
   TabTitleText,
 } from "@patternfly/react-core";
 import { RhUiAddCircleIcon } from "@patternfly/react-icons";
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 
 import { formatAssessmentDateTime } from "../../../lib/common/Time";
@@ -46,10 +47,17 @@ import { RecommendationsTabContent } from "./RecommendationsTabContent";
 import { ReportFilterBar2 } from "./ReportFilterBar2";
 import { RvtoolsUploadWarning } from "./rvtools/RvtoolsUploadWarning";
 
-const ReportPage2: React.FC = () => {
+const ReportPage2Content: React.FC = () => {
   const vm = useReportPageViewModel2();
+  const { invalidateSavedSizing } = vm;
   const rvtoolsVm = useUpdateRVToolsAssessmentViewModel(vm.assessment?.id);
   const charts = useChartExport();
+
+  useEffect(() => {
+    if (rvtoolsVm.successMessage) {
+      invalidateSavedSizing();
+    }
+  }, [invalidateSavedSizing, rvtoolsVm.successMessage]);
 
   if (vm.isInitialLoading) {
     return (
@@ -95,7 +103,7 @@ const ReportPage2: React.FC = () => {
   const hasTopPageAlerts = Boolean(vm.error) || Boolean(charts?.exportError);
 
   return (
-    <ChartExportProvider>
+    <>
       {rvtoolsVm.successMessage ? (
         <AlertGroup
           isToast
@@ -211,7 +219,10 @@ const ReportPage2: React.FC = () => {
               </FlexItem>
             )}
             <FlexItem>
-              <ExportReportButton documentTitle={vm.title} />
+              <ExportReportButton
+                documentTitle={vm.title}
+                pdfExtraPages={vm.pdfExtraPages}
+              />
             </FlexItem>
           </Flex>
         }
@@ -379,6 +390,14 @@ const ReportPage2: React.FC = () => {
               <RecommendationsTabContent
                 assessmentId={vm.assessment.id}
                 reportDisplay={vm.reportDisplay}
+                sizingClusterId={
+                  vm.reportDisplay.scope === "cluster"
+                    ? vm.filters.selectedClusterOption.id
+                    : "all"
+                }
+                sizingPdfExportScope={vm.sizingPdfExportScope}
+                recommendationToolOptions={vm.recommendationToolOptions}
+                onSizingCalculated={vm.onSizingCalculated}
               />
             )}
           </TabContentBody>
@@ -398,9 +417,17 @@ const ReportPage2: React.FC = () => {
           filesStatusByKey={rvtoolsVm.filesStatusByKey}
         />
       )}
-    </ChartExportProvider>
+    </>
   );
 };
+
+ReportPage2Content.displayName = "ReportPage2Content";
+
+const ReportPage2: React.FC = () => (
+  <ChartExportProvider>
+    <ReportPage2Content />
+  </ChartExportProvider>
+);
 
 ReportPage2.displayName = "ReportPage2";
 

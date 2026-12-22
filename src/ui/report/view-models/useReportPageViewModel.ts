@@ -2,7 +2,6 @@ import { useInjection } from "@openshift-migration-advisor/ioc";
 import type {
   AssessmentSubsetInventory,
   AssessmentV2,
-  ClusterRequirementsResponse,
   Infra,
   InventoryData,
   VMs,
@@ -30,6 +29,11 @@ import { getAssessmentDataCollectedMs } from "../../../models/assessmentTimestam
 import { isUploadedFileSourceType } from "../../assessment/helpers/assessmentSource";
 import { MAX_RVTOOLS_FILES } from "../../assessment/rvtools";
 import {
+  buildClusterSizingPdfPages,
+  type SizingPdfData,
+  sizingPdfStorageKey,
+} from "../helpers/clusterSizingPdfExport";
+import {
   ALL_CLUSTERS_ID,
   buildClusterViewModel,
   type ClusterViewModel,
@@ -50,181 +54,19 @@ import {
   hasClusterResourcesForExport,
 } from "../helpers/reportExportEligibility";
 import type { ReportScopeCounts } from "../helpers/reportScopeSummary";
-import {
-  isControlPlaneOnlyClusterMode,
-  type SizingFormValues,
-} from "../views/cluster-sizer/types";
-import {
-  getOptimizationStatusMessage,
-  hasUtilizationComparison,
-} from "../views/cluster-sizer/UtilizationSizing";
 import { isRecommendationToolAvailable } from "../views/migration-recommendations/constants";
 import {
   type RecommendationToolId,
   type ReportContentTab,
   reportTabFromSearch,
 } from "../views/migration-recommendations/types";
-import {
-  formatNumber,
-  formatRatio,
-  getCpuOvercommitLabel,
-  getMemoryOvercommitLabel,
-} from "./ClusterSizingHelpers";
 import { useGroupInventoryFilter } from "./useGroupInventoryFilter";
 import { useReportRvtoolsPersistence } from "./useReportRvtoolsPersistence";
 import { useReportRvtoolsUploadJob } from "./useReportRvtoolsUploadJob";
 import { useReportRvtoolsVcenterFilter } from "./useReportRvtoolsVcenterFilter";
 import { useReportV2InventoryScope } from "./useReportV2InventoryScope";
 
-// ---------------------------------------------------------------------------
-// Sizing → PDF page builder
-// ---------------------------------------------------------------------------
-
-/**
- * Build the "Cluster sizing recommendations" PDF page for one calculated
- * cluster. Mirrors the fields shown in `SizingResult` so the exported PDF
- * matches what the user sees on screen (including the utilization-optimized
- * sizing when available).
- *
- * @see OMA-2414 - PDF export was dropping this section entirely after the
- * report moved to the shared chart-export component, because the chart
- * registry only captures registered chart/card elements, not the sizing
- * wizard's result panel.
- */
-const buildClusterSizingPdfPage = (data: SizingPdfData): PdfTextPage => {
-  const { result, formValues, clusterName } = data;
-  const isSNO = isControlPlaneOnlyClusterMode(formValues.clusterMode);
-  const isOptimized = hasUtilizationComparison(result);
-  const displaySizing =
-    isOptimized && result.optimizedSizing
-      ? result.optimizedSizing
-      : result.clusterSizing;
-  const hasControlPlane = displaySizing.controlPlaneNodes > 0;
-
-  const cpuOverCommitRatio =
-    result.resourceConsumption.overCommitRatio?.cpu ?? 0;
-  const memoryOverCommitRatio =
-    result.resourceConsumption.overCommitRatio?.memory ?? 0;
-  const cpuLimits = result.resourceConsumption.limits?.cpu ?? 0;
-  const memoryLimits = result.resourceConsumption.limits?.memory ?? 0;
-
-  const items: PdfTextPage["items"] = [
-    { label: "Cluster name", value: clusterName },
-    { label: "Target platform", value: "Bare metal" },
-  ];
-
-  if (isSNO) {
-    items.push(
-      {
-        label: "Total nodes",
-        value: String(displaySizing.totalNodes),
-      },
-      {
-        label: "Node size",
-        value: `${formValues.controlPlaneCpu} CPU, ${formValues.controlPlaneMemoryGb} GB memory`,
-      },
-      {
-        label: "VMs to migrate",
-        value: formatNumber(result.inventoryTotals.totalVMs),
-      },
-      {
-        label: "VM resources (request)",
-        value: `${formatNumber(result.inventoryTotals.totalCPU)} CPU, ${formatNumber(result.inventoryTotals.totalMemory)} GB memory`,
-      },
-    );
-  } else {
-    items.push(
-      {
-        label: "Total nodes",
-        value: `${displaySizing.totalNodes} (${displaySizing.workerNodes} workers + ${displaySizing.controlPlaneNodes} control plane)`,
-      },
-      {
-        label: "Failover capacity",
-        value: `${displaySizing.failoverNodes} failover nodes`,
-      },
-    );
-
-    if (hasControlPlane) {
-      items.push(
-        {
-          label: "Worker node size",
-          value: `${formValues.customCpu} CPU, ${formValues.customMemoryGb} GB memory`,
-        },
-        {
-          label: "Control plane node size",
-          value: `${formValues.controlPlaneCpu} CPU, ${formValues.controlPlaneMemoryGb} GB memory`,
-        },
-      );
-    } else {
-      items.push({
-        label: "Node size",
-        value: `${formValues.customCpu} CPU, ${formValues.customMemoryGb} GB memory`,
-      });
-    }
-
-    items.push(
-      {
-        label: "Overcommitment",
-        value: `CPU ${getCpuOvercommitLabel(formValues.cpuOvercommitRatio)}, Memory ${getMemoryOvercommitLabel(formValues.memoryOvercommitRatio)}`,
-      },
-      {
-        label: "VMs to migrate",
-        value: formatNumber(result.inventoryTotals.totalVMs),
-      },
-      {
-        label: "CPU over-commit ratio",
-        value: formatRatio(cpuOverCommitRatio),
-      },
-      {
-        label: "Memory over-commit ratio",
-        value: formatRatio(memoryOverCommitRatio),
-      },
-      {
-        label: "VM resources (request)",
-        value: `${formatNumber(result.inventoryTotals.totalCPU)} CPU, ${formatNumber(result.inventoryTotals.totalMemory)} GB memory`,
-      },
-      {
-        label: "With over-commit (limits)",
-        value: `${formatNumber(cpuLimits)} CPU, ${formatNumber(memoryLimits)} GB memory`,
-      },
-      {
-        label: "Physical capacity",
-        value: `${formatNumber(displaySizing.totalCPU)} CPU, ${formatNumber(displaySizing.totalMemory)} GB memory`,
-      },
-    );
-  }
-
-  if (isOptimized) {
-    items.push({
-      label: "Sizing basis",
-      value: "Based on actual utilization (right-sized)",
-    });
-  } else {
-    const optimizationNote = getOptimizationStatusMessage(result);
-    if (optimizationNote) {
-      items.push({ label: "Note", value: optimizationNote });
-    }
-  }
-
-  return {
-    title: `Cluster sizing recommendations — ${clusterName}`,
-    items,
-    footer:
-      "Note: Resource requirements are estimates based on current workloads. Please verify this architecture with your SME team to ensure optimal performance.",
-  };
-};
-
-// ---------------------------------------------------------------------------
-// Public interface
-// ---------------------------------------------------------------------------
-
-/** Sizing result cached for inclusion in the PDF export. */
-export interface SizingPdfData {
-  result: ClusterRequirementsResponse;
-  formValues: SizingFormValues;
-  clusterName: string;
-  clusterId: string;
-}
+export type { SizingPdfData } from "../helpers/clusterSizingPdfExport";
 
 export interface ReportPageViewModel {
   // Route param
@@ -433,7 +275,8 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
   >({});
 
   const onSizingCalculated = useCallback((data: SizingPdfData): void => {
-    setSavedSizingDataMap((prev) => ({ ...prev, [data.clusterId]: data }));
+    const storageKey = sizingPdfStorageKey(data.clusterId, data.exportScope);
+    setSavedSizingDataMap((prev) => ({ ...prev, [storageKey]: data }));
   }, []);
 
   const subsetInventories = useMemo((): AssessmentSubsetInventory[] => {
@@ -778,16 +621,12 @@ export const useReportPageViewModel = (): ReportPageViewModel => {
   // - All-clusters view → every sized cluster within the active group inventory
   const pdfExtraPages = useMemo((): PdfTextPage[] => {
     const scopedClusterIds = new Set(clusters ? Object.keys(clusters) : []);
-    const sizingEntries =
-      selectedClusterId === ALL_CLUSTERS_ID
-        ? Object.values(savedSizingDataMap).filter((entry) =>
-            scopedClusterIds.has(entry.clusterId),
-          )
-        : savedSizingDataMap[selectedClusterId]
-          ? [savedSizingDataMap[selectedClusterId]]
-          : [];
-
-    return sizingEntries.map(buildClusterSizingPdfPage);
+    return buildClusterSizingPdfPages(
+      savedSizingDataMap,
+      selectedClusterId === ALL_CLUSTERS_ID,
+      scopedClusterIds,
+      selectedClusterId,
+    );
   }, [clusters, savedSizingDataMap, selectedClusterId]);
 
   const rvtoolsRemainingFileSlots = useMemo(
