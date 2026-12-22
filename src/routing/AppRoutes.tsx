@@ -2,7 +2,6 @@ import { InvalidObject } from "@redhat-cloud-services/frontend-components/Invali
 import { lazy } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
-import { useFeatureFlag } from "../hooks/useFeatureFlag";
 import { AssessmentsScreen } from "../ui/assessment/views/AssessmentsScreen";
 import { EnvironmentsScreen } from "../ui/environment/views/EnvironmentsScreen";
 import { HomeLandingRedirect } from "../ui/home/views/HomeLandingRedirect";
@@ -27,12 +26,6 @@ const ReportPage2 = lazy(
   () =>
     import(/* webpackChunkName: "Report" */ "../ui/report/views/ReportPage2"),
 );
-
-const ReportPageRoute: React.FC = () => {
-  const isNewReportEnabled = useFeatureFlag("ff_new_report");
-
-  return isNewReportEnabled ? <ReportPage2 /> : <ReportPage />;
-};
 
 const ManualEnvironmentWizardPage = lazy(
   () =>
@@ -129,7 +122,7 @@ export const AppRoutes: React.FC = () => (
         element={<ManualEnvironmentWizardPage />}
       />
       <Route path="assessments/:id/oldreport" element={<ReportPage />} />
-      <Route path="assessments/:id/report" element={<ReportPageRoute />} />
+      <Route path="assessments/:id/report" element={<ReportPage2 />} />
       <Route path="assessments/example-report" element={<ExampleReport />} />
       <Route
         path="assessments/discovery-ova-example-report"

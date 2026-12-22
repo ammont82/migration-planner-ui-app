@@ -74,6 +74,8 @@ export const routes = {
   },
   assessmentReport: (id: string) =>
     `${getAppBasename()}/assessments/${id}/report`,
+  assessmentLegacyReport: (id: string) =>
+    `${getAppBasename()}/assessments/${id}/oldreport`,
   manualEnvironmentDetails: (id: string) =>
     `${getAppBasename()}/assessments/${id}/report/manual-details`,
   get assessmentCreate() {

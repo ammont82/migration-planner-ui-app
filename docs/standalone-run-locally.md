@@ -50,12 +50,6 @@ Use browser DevTools to monitor API requests:
 3. **Filter by API**: Look for calls to `/planner/api/v1`
 4. **Check Status**: Ensure 200 OK responses (not 404 or CORS errors)
 
-### 4. Preview the New Report
+### 4. Legacy Report (optional)
 
-In the browser DevTools console, enable the new report and then reload the page:
-
-```js
-localStorage.setItem("ff_new_report", "true");
-```
-
-The default experience, including production, stays on the legacy report until cutover.
+The assessment report at `/assessments/:id/report` uses the current report UI. To open the previous report implementation for comparison, navigate to `/assessments/:id/oldreport` (replace `:id` with the assessment ID).

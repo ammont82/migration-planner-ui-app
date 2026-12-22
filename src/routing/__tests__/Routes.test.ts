@@ -51,6 +51,12 @@ describe("Standalone mode (dev) — APP_BASENAME is empty", () => {
     );
   });
 
+  it("routes.assessmentLegacyReport returns /assessments/:id/oldreport", () => {
+    expect(routes.assessmentLegacyReport("test-123")).toBe(
+      "/assessments/test-123/oldreport",
+    );
+  });
+
   it("routes.manualEnvironmentDetails returns the wizard path", () => {
     expect(routes.manualEnvironmentDetails("test-123")).toBe(
       "/assessments/test-123/report/manual-details",
@@ -102,6 +108,12 @@ describe("Microfrontend mode (stage/prod) — APP_BASENAME is /openshift/migrati
   it("routes.assessmentReport includes basename", () => {
     expect(routes.assessmentReport("test-123")).toBe(
       `${BASE}/assessments/test-123/report`,
+    );
+  });
+
+  it("routes.assessmentLegacyReport includes basename", () => {
+    expect(routes.assessmentLegacyReport("test-123")).toBe(
+      `${BASE}/assessments/test-123/oldreport`,
     );
   });
 
