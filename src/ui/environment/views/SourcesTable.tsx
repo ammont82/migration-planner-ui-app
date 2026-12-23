@@ -697,7 +697,7 @@ export const SourcesTable: React.FC<SourceTableProps> = ({
                               ? agentImageDownloadError
                               : null
                           }
-                          onGenerateNewOva={
+                          onDownloadOva={
                             onDownloadOva
                               ? () => onDownloadOva(source.id)
                               : undefined

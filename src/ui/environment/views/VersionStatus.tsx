@@ -25,15 +25,18 @@ import { themePopoverFlyoutProps } from "../../../lib/patternfly/flyoutAppendTo"
 import { OVASetUpInstructions } from "../../core/components/OVASetUpInstructions";
 import {
   AGENT_LABEL_DOWNLOAD_PENDING,
-  AGENT_LABEL_IMAGE_DOWNLOADED,
   AGENT_LABEL_OUTDATED,
   AGENT_LABEL_UP_TO_DATE,
   AGENT_LABEL_UPDATE_AVAILABLE,
   AGENT_VERSION_NOT_AVAILABLE,
   type AgentVersionStatusInput,
+  formatApplianceVersionForDisplay,
+  formatImageDownloadedLabel,
+  formatUpdateAvailabilitySummary,
   getAgentVersionCellStatus,
   getAgentVersionDisplayLabel,
 } from "../helpers/versionStatusLogic";
+import { useApplianceVersionViewModel } from "../view-models/useApplianceVersionViewModel";
 
 const APPLIANCE_SOFTWARE_UPDATES_HELP =
   "Open your discovery appliance and upload the image on the Software Updates page.";
@@ -62,6 +65,13 @@ const popoverLinkLabelStyle = css`
       text-decoration: none;
     }
   }
+`;
+
+const sectionActionsStyle = css`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
 `;
 
 type StatusIconVariant = "success" | "warning" | "info" | "update";
@@ -112,25 +122,37 @@ type PopoverActionsProps = {
   isDownloadingUpdate?: boolean;
   downloadUpdateError?: string | null;
   onDownloadUpdate?: () => void;
-  onGenerateNewOva?: () => void;
+  onDownloadOva?: () => void;
 };
 
-const DownloadImageAction: React.FC<
-  PopoverActionsProps & { buttonLabel?: string }
+const OvaDeploymentInstructionsLink: React.FC = () => (
+  <Popover
+    {...themePopoverFlyoutProps}
+    aria-label="OVA set up instructions"
+    headerContent="OVA set up instructions"
+    headerComponent="h3"
+    bodyContent={<OVASetUpInstructions />}
+    minWidth="600px"
+  >
+    <Button variant="link" isInline>
+      View deployment instructions
+    </Button>
+  </Popover>
+);
+
+const DownloadUpdateImageLink: React.FC<
+  PopoverActionsProps & { buttonLabel: string }
 > = ({
   onDownloadUpdate,
   isDownloadingUpdate = false,
   downloadUpdateError,
-  buttonLabel = "Download image",
+  buttonLabel,
 }) => {
   if (!onDownloadUpdate) {
     return null;
   }
   return (
     <Stack hasGutter>
-      <StackItem>
-        <Content component="p">{APPLIANCE_SOFTWARE_UPDATES_HELP}</Content>
-      </StackItem>
       {downloadUpdateError ? (
         <StackItem>
           <Alert variant="danger" title={downloadUpdateError} isInline />
@@ -138,43 +160,13 @@ const DownloadImageAction: React.FC<
       ) : null}
       <StackItem>
         <Button
-          variant="primary"
+          variant="link"
+          isInline
           isLoading={isDownloadingUpdate}
           isDisabled={isDownloadingUpdate}
           onClick={onDownloadUpdate}
         >
           {buttonLabel}
-        </Button>
-      </StackItem>
-    </Stack>
-  );
-};
-
-const GenerateOvaAction: React.FC<PopoverActionsProps> = ({
-  onGenerateNewOva,
-}) => {
-  if (!onGenerateNewOva) {
-    return null;
-  }
-  return (
-    <Stack hasGutter>
-      <StackItem>
-        <Popover
-          {...themePopoverFlyoutProps}
-          aria-label="OVA set up instructions"
-          headerContent="OVA set up instructions"
-          headerComponent="h3"
-          bodyContent={<OVASetUpInstructions />}
-          minWidth="600px"
-        >
-          <Button variant="link" isInline>
-            View instructions
-          </Button>
-        </Popover>
-      </StackItem>
-      <StackItem>
-        <Button variant="primary" onClick={onGenerateNewOva}>
-          Generate new OVA file
         </Button>
       </StackItem>
     </Stack>
@@ -239,43 +231,58 @@ const DownloadPending: React.FC = () => (
   />
 );
 
-const ImageDownloaded: React.FC = () => (
-  <StatusWithPopover
-    icon="info"
-    label={AGENT_LABEL_IMAGE_DOWNLOADED}
-    headerContent="Image downloaded"
-    body={
-      <Stack hasGutter>
-        <StackItem>
-          <Stack hasGutter>
-            <StackItem>
-              <strong>For a new appliance:</strong> Deploy the OVA in your
-              virtualization environment.
-            </StackItem>
-            <StackItem>
-              <Popover
-                {...themePopoverFlyoutProps}
-                aria-label="OVA set up instructions"
-                headerContent="OVA set up instructions"
-                headerComponent="h3"
-                bodyContent={<OVASetUpInstructions />}
-                minWidth="600px"
-              >
-                <Button variant="link" isInline>
-                  View instructions
-                </Button>
-              </Popover>
-            </StackItem>
-          </Stack>
-        </StackItem>
-        <StackItem>
-          <strong>To update an existing appliance:</strong>{" "}
-          {APPLIANCE_SOFTWARE_UPDATES_HELP}
-        </StackItem>
-      </Stack>
-    }
-  />
-);
+const ImageDownloaded: React.FC<
+  { downloadedVersion?: string | null } & PopoverActionsProps
+> = ({
+  downloadedVersion,
+  onDownloadUpdate,
+  isDownloadingUpdate,
+  downloadUpdateError,
+  onDownloadOva,
+}) => {
+  const label = formatImageDownloadedLabel(downloadedVersion);
+  const versionDisplay = downloadedVersion
+    ? formatApplianceVersionForDisplay(downloadedVersion)
+    : null;
+
+  return (
+    <StatusWithPopover
+      icon="info"
+      label={label}
+      headerContent="Image downloaded"
+      body={
+        <Stack hasGutter>
+          <StackItem>
+            <strong>To update an existing appliance:</strong>{" "}
+            {versionDisplay
+              ? `Update image version ${versionDisplay} has been downloaded. ${APPLIANCE_SOFTWARE_UPDATES_HELP}`
+              : APPLIANCE_SOFTWARE_UPDATES_HELP}
+          </StackItem>
+          <StackItem>
+            <DownloadUpdateImageLink
+              onDownloadUpdate={onDownloadUpdate}
+              isDownloadingUpdate={isDownloadingUpdate}
+              downloadUpdateError={downloadUpdateError}
+              buttonLabel="Download update image again"
+            />
+          </StackItem>
+          <StackItem>
+            <strong>Haven&apos;t deployed an appliance yet?</strong> Generate an
+            updated OVA, then deploy it in your virtualization environment.
+          </StackItem>
+          <StackItem className={sectionActionsStyle}>
+            {onDownloadOva ? (
+              <Button variant="link" isInline onClick={onDownloadOva}>
+                Download OVA
+              </Button>
+            ) : null}
+            <OvaDeploymentInstructionsLink />
+          </StackItem>
+        </Stack>
+      }
+    />
+  );
+};
 
 const UpdateAvailableConnected: React.FC<{ warning: string }> = ({
   warning,
@@ -296,33 +303,100 @@ const UpdateAvailableConnected: React.FC<{ warning: string }> = ({
 );
 
 const UpdateAvailableDisconnected: React.FC<
-  { warning: string } & PopoverActionsProps
+  {
+    warning: string;
+    lastDownloadedVersion?: string | null;
+  } & PopoverActionsProps
 > = ({
   warning,
+  lastDownloadedVersion,
   onDownloadUpdate,
   isDownloadingUpdate,
   downloadUpdateError,
-}) => (
-  <StatusWithPopover
-    icon="update"
-    label={AGENT_LABEL_UPDATE_AVAILABLE}
-    headerContent="Appliance update available"
-    body={
-      <Stack hasGutter>
-        <StackItem>{warning}</StackItem>
-        <DownloadImageAction
-          onDownloadUpdate={onDownloadUpdate}
-          isDownloadingUpdate={isDownloadingUpdate}
-          downloadUpdateError={downloadUpdateError}
-        />
-      </Stack>
-    }
-  />
-);
+}) => {
+  const { displayVersion: servedVersion } = useApplianceVersionViewModel();
+  const versionSummary =
+    formatUpdateAvailabilitySummary(
+      servedVersion !== "Unknown" ? servedVersion : null,
+      lastDownloadedVersion,
+    ) ?? warning;
+
+  return (
+    <StatusWithPopover
+      icon="update"
+      label={AGENT_LABEL_UPDATE_AVAILABLE}
+      headerContent="Appliance update available"
+      body={
+        <Stack hasGutter>
+          <StackItem>{versionSummary}</StackItem>
+          <StackItem>
+            <Stack hasGutter>
+              <StackItem>
+                <strong>For an existing appliance:</strong> Download the update
+                image, transfer it to the appliance, and upload it on the
+                Software updates page.
+              </StackItem>
+              <StackItem>
+                <DownloadUpdateImageLink
+                  onDownloadUpdate={onDownloadUpdate}
+                  isDownloadingUpdate={isDownloadingUpdate}
+                  downloadUpdateError={downloadUpdateError}
+                  buttonLabel="Download update image"
+                />
+              </StackItem>
+            </Stack>
+          </StackItem>
+          <StackItem>
+            <Stack hasGutter>
+              <StackItem>
+                <strong>For a new appliance:</strong> Generate a new OVA, then
+                deploy it in your virtualization environment.
+              </StackItem>
+              <StackItem>
+                <OvaDeploymentInstructionsLink />
+              </StackItem>
+            </Stack>
+          </StackItem>
+        </Stack>
+      }
+    />
+  );
+};
+
+const GenerateOvaAction: React.FC<{ onGenerateNewOva?: () => void }> = ({
+  onGenerateNewOva,
+}) => {
+  if (!onGenerateNewOva) {
+    return null;
+  }
+  return (
+    <Stack hasGutter>
+      <StackItem>
+        <Popover
+          {...themePopoverFlyoutProps}
+          aria-label="OVA set up instructions"
+          headerContent="OVA set up instructions"
+          headerComponent="h3"
+          bodyContent={<OVASetUpInstructions />}
+          minWidth="600px"
+        >
+          <Button variant="link" isInline>
+            View instructions
+          </Button>
+        </Popover>
+      </StackItem>
+      <StackItem>
+        <Button variant="primary" onClick={onGenerateNewOva}>
+          Generate new OVA file
+        </Button>
+      </StackItem>
+    </Stack>
+  );
+};
 
 const OutdatedStatus: React.FC<
   { warning: string; disconnected: boolean } & PopoverActionsProps
-> = ({ warning, disconnected, onGenerateNewOva }) => (
+> = ({ warning, disconnected, onDownloadOva }) => (
   <StatusWithPopover
     icon="warning"
     label={AGENT_LABEL_OUTDATED}
@@ -334,14 +408,16 @@ const OutdatedStatus: React.FC<
     body={({ closePopover }) => (
       <Stack hasGutter>
         <StackItem>{warning}</StackItem>
-        {onGenerateNewOva ? (
-          <GenerateOvaAction
-            onGenerateNewOva={() => {
-              closePopover();
-              onGenerateNewOva();
-            }}
-          />
-        ) : null}
+        <GenerateOvaAction
+          onGenerateNewOva={
+            onDownloadOva
+              ? () => {
+                  closePopover();
+                  onDownloadOva();
+                }
+              : undefined
+          }
+        />
       </Stack>
     )}
   />
@@ -351,7 +427,7 @@ type VersionStatusProps = AgentVersionStatusInput & {
   onDownloadAgentImage?: () => void;
   isDownloadingAgentImage?: boolean;
   agentImageDownloadError?: string | null;
-  onGenerateNewOva?: () => void;
+  onDownloadOva?: () => void;
 };
 
 export const VersionStatus: React.FC<VersionStatusProps> = (props) => {
@@ -363,7 +439,15 @@ export const VersionStatus: React.FC<VersionStatusProps> = (props) => {
     case "download-pending":
       return <DownloadPending />;
     case "image-downloaded":
-      return <ImageDownloaded />;
+      return (
+        <ImageDownloaded
+          downloadedVersion={props.agentVersion}
+          onDownloadUpdate={props.onDownloadAgentImage}
+          isDownloadingUpdate={props.isDownloadingAgentImage}
+          downloadUpdateError={props.agentImageDownloadError}
+          onDownloadOva={props.onDownloadOva}
+        />
+      );
     case "not-available":
       return (
         <span className={defaultLabelStyle}>{AGENT_VERSION_NOT_AVAILABLE}</span>
@@ -378,9 +462,11 @@ export const VersionStatus: React.FC<VersionStatusProps> = (props) => {
       return disconnected ? (
         <UpdateAvailableDisconnected
           warning={props.agentVersionWarning!}
+          lastDownloadedVersion={props.agentVersion}
           onDownloadUpdate={props.onDownloadAgentImage}
           isDownloadingUpdate={props.isDownloadingAgentImage}
           downloadUpdateError={props.agentImageDownloadError}
+          onDownloadOva={props.onDownloadOva}
         />
       ) : (
         <UpdateAvailableConnected warning={props.agentVersionWarning!} />
@@ -390,7 +476,7 @@ export const VersionStatus: React.FC<VersionStatusProps> = (props) => {
         <OutdatedStatus
           warning={props.agentVersionWarning!}
           disconnected={disconnected}
-          onGenerateNewOva={props.onGenerateNewOva}
+          onDownloadOva={props.onDownloadOva}
         />
       );
     default:

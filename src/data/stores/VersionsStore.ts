@@ -2,6 +2,7 @@ import type { InfoApiInterface } from "@openshift-migration-advisor/planner-sdk"
 
 import { ExternalStoreBase } from "../../lib/mvvm/ExternalStore";
 import type { VersionInfo } from "../../models/VersionInfo";
+import { getDevStubApiVersionInfo } from "../stubs/stubApiInfo";
 import type { IVersionsStore } from "./interfaces/IVersionsStore";
 
 export const UI_NAME = "migration-advisor";
@@ -77,13 +78,35 @@ export class VersionsStore
   }
 
   async getApiVersionInfo(signal?: AbortSignal): Promise<VersionInfo> {
-    const info = await this.infoApi.getInfo({ signal });
-    this.state.api.versionName = info.versionName ?? "unknown";
-    this.state.api.gitCommit = info.gitCommit ?? "unknown";
-    this.state.agent.versionName = info.agentVersionName ?? null;
-    this.state.agent.gitCommit = info.agentGitCommit ?? null;
-    this.notify();
-    return this.getSnapshot();
+    try {
+      const info = await this.infoApi.getInfo({ signal });
+      this.state.api.versionName = info.versionName ?? "unknown";
+      this.state.api.gitCommit = info.gitCommit ?? "unknown";
+      this.state.agent.versionName = info.agentVersionName ?? null;
+      this.state.agent.gitCommit = info.agentGitCommit ?? null;
+      this.notify();
+      return this.getSnapshot();
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        return this.getSnapshot();
+      }
+
+      if (process.env.NODE_ENV !== "production") {
+        console.warn(
+          "[VersionsStore] API unreachable, using stub version info for development:",
+          error,
+        );
+        const stub = getDevStubApiVersionInfo();
+        this.state.api.versionName = stub.apiVersionName;
+        this.state.api.gitCommit = stub.apiGitCommit;
+        this.state.agent.versionName = stub.agentVersionName;
+        this.state.agent.gitCommit = stub.agentGitCommit;
+        this.notify();
+        return this.getSnapshot();
+      }
+
+      throw error;
+    }
   }
 
   override getSnapshot(): VersionInfo {

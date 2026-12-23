@@ -3,6 +3,34 @@ import type { Agent } from "@openshift-migration-advisor/planner-sdk";
 export const AGENT_VERSION_NOT_AVAILABLE = "N/A";
 export const AGENT_LABEL_DOWNLOAD_PENDING = "Download pending";
 export const AGENT_LABEL_IMAGE_DOWNLOADED = "Image downloaded";
+
+/** Strips a leading `v` from API/agent version strings for display. */
+export const formatApplianceVersionForDisplay = (version: string): string =>
+  version.replace(/^v/i, "");
+
+export const formatImageDownloadedLabel = (
+  agentVersion: string | null | undefined,
+): string => {
+  if (agentVersion) {
+    return `Image version ${formatApplianceVersionForDisplay(agentVersion)} downloaded`;
+  }
+  return AGENT_LABEL_IMAGE_DOWNLOADED;
+};
+
+export const formatUpdateAvailabilitySummary = (
+  availableVersion: string | null | undefined,
+  lastDownloadedVersion: string | null | undefined,
+): string | null => {
+  const available = availableVersion?.trim();
+  const lastDownloaded = lastDownloadedVersion?.trim();
+  if (!available) {
+    return null;
+  }
+  if (lastDownloaded) {
+    return `Version ${formatApplianceVersionForDisplay(available)} is available. Last downloaded version: ${formatApplianceVersionForDisplay(lastDownloaded)}.`;
+  }
+  return `Version ${formatApplianceVersionForDisplay(available)} is available.`;
+};
 export const AGENT_LABEL_UPDATE_AVAILABLE = "Update available";
 export const AGENT_LABEL_OUTDATED = "Outdated";
 export const AGENT_LABEL_UP_TO_DATE = "Up to date";
@@ -102,7 +130,7 @@ export const getAgentVersionDisplayLabel = (
     case "download-pending":
       return AGENT_LABEL_DOWNLOAD_PENDING;
     case "image-downloaded":
-      return AGENT_LABEL_IMAGE_DOWNLOADED;
+      return formatImageDownloadedLabel(input.agentVersion);
     case "update-available":
       return AGENT_LABEL_UPDATE_AVAILABLE;
     case "outdated":
@@ -121,6 +149,10 @@ export const isDisconnectedDiscoveryAppliance = (
 
 export const shouldOfferAgentImageDownload = (
   input: AgentVersionStatusInput,
-): boolean =>
-  isDisconnectedDiscoveryAppliance(input) &&
-  getAgentVersionCellStatus(input) === "update-available";
+): boolean => {
+  if (!isDisconnectedDiscoveryAppliance(input)) {
+    return false;
+  }
+  const status = getAgentVersionCellStatus(input);
+  return status === "update-available" || status === "image-downloaded";
+};

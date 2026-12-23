@@ -1,14 +1,22 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  AGENT_LABEL_IMAGE_DOWNLOADED,
   AGENT_LABEL_OUTDATED,
   AGENT_LABEL_UP_TO_DATE,
   AGENT_LABEL_UPDATE_AVAILABLE,
+  formatUpdateAvailabilitySummary,
   getAgentVersionCellStatus,
   getAgentVersionDisplayLabel,
   shouldOfferAgentImageDownload,
 } from "../versionStatusLogic";
+
+describe("formatUpdateAvailabilitySummary", () => {
+  it("combines served and downloaded versions for the popover header", () => {
+    expect(formatUpdateAvailabilitySummary("v1.4.0", "1.2.0")).toBe(
+      "Version 1.4.0 is available. Last downloaded version: 1.2.0.",
+    );
+  });
+});
 
 describe("versionStatusLogic", () => {
   it('returns "image-downloaded" when disconnected with agentVersion and no warning', () => {
@@ -27,7 +35,7 @@ describe("versionStatusLogic", () => {
         isConnected: false,
         agentVersion: "1.2.0",
       }),
-    ).toBe(AGENT_LABEL_IMAGE_DOWNLOADED);
+    ).toBe("Image version 1.2.0 downloaded");
   });
 
   it('returns "download-pending" when disconnected with no agentVersion', () => {
@@ -160,7 +168,7 @@ describe("versionStatusLogic", () => {
         isConnected: false,
         agentVersion: "1.4.0",
       }),
-    ).toBe(false);
+    ).toBe(true);
 
     expect(
       shouldOfferAgentImageDownload({

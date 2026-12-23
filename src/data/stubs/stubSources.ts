@@ -5,7 +5,8 @@
  * and upload mode so every visual state in the SourcesTable is covered.
  *
  * The `SourcesStore` falls back to these when the API is unreachable and
- * `NODE_ENV !== "production"`.
+ * `NODE_ENV !== "production"`. `VersionsStore` uses matching stub `/info` data
+ * (see `stubApiInfo.ts`) so appliance version popovers show served version 1.4.0.
  */
 import type {
   Agent,
@@ -170,5 +171,12 @@ export const createStubSources = (): Source[] => [
     agentVersionWarning:
       "Agent version mismatch detected. The appliance runs version 1.2.0, but the current system version is 1.4.0.",
     applianceUpdateSupported: true,
+  }),
+
+  // 10. Disconnected — update image already downloaded (served version stamped)
+  makeSource({
+    id: "stub-disconnected-image-downloaded",
+    name: "Test vCenter (image downloaded)",
+    agentVersion: "1.4.0",
   }),
 ];
