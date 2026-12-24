@@ -13,6 +13,7 @@ import type {
   Inventory,
   Source,
 } from "@openshift-migration-advisor/planner-sdk";
+import { SourceOvaDownloadStatusEnum } from "@openshift-migration-advisor/planner-sdk";
 
 const now = new Date();
 
@@ -85,6 +86,7 @@ const makeSource = (overrides: StubSource): Source => ({
   createdAt: now,
   updatedAt: now,
   onPremises: false,
+  ovaDownloadStatus: SourceOvaDownloadStatusEnum.DownloadPending,
   ...overrides,
 });
 

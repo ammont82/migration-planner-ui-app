@@ -26,11 +26,17 @@ const collectionTimeFromAssessment = (
 
 /**
  * When vCenter inventory was collected at the source (agent / RVTools metadata).
- * Absent on list responses until the API includes collection metadata.
+ * Prefers `collectionTime` on list summaries; falls back to loaded assessment detail.
  */
 export const getAssessmentDataCollectedMs = (
   assessment: AssessmentV2 | undefined,
+  summary?: AssessmentV2Summary,
 ): number | undefined => {
+  const fromSummary = timestampToMs(summary?.collectionTime);
+  if (fromSummary !== undefined) {
+    return fromSummary;
+  }
+
   const fromAssessment = collectionTimeFromAssessment(assessment);
   if (fromAssessment !== undefined) {
     return fromAssessment;
