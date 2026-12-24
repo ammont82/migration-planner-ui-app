@@ -14,6 +14,7 @@ import {
   createSourceModel,
   type SourceModel,
 } from "../../../../models/SourceModel";
+import { makeSource } from "../../../../test-utils/sourceApiFixtures";
 import {
   selectAttribute,
   selectCheckboxOption,
@@ -146,32 +147,33 @@ type TestSourceOverrides = Partial<Source> & {
   applianceUpdateSupported?: boolean | null;
 };
 
-const makeSource = (
+const makeSourceModel = (
   overrides: TestSourceOverrides & Pick<Source, "id" | "name">,
 ): SourceModel =>
-  createSourceModel({
-    createdAt: now,
-    updatedAt: now,
-    onPremises: false,
-    ...overrides,
-  });
+  createSourceModel(
+    makeSource({
+      createdAt: now,
+      updatedAt: now,
+      ...overrides,
+    }),
+  );
 
 const ALL_STATUS_SOURCES: SourceModel[] = [
   // 1. Not connected — no agent, no agentVersion → "Download pending"
-  makeSource({
+  makeSourceModel({
     id: "src-ova-downloading",
     name: "Lab vCenter (OVA downloading)",
   }),
 
   // 2. Not connected — no agent, agentVersion set → "Image downloaded"
-  makeSource({
+  makeSourceModel({
     id: "src-ova-downloaded",
     name: "Lab vCenter (image downloaded)",
     agentVersion: "1.4.0",
   }),
 
   // 2b. Disconnected — update available
-  makeSource({
+  makeSourceModel({
     id: "src-disconnected-update",
     name: "Remote vCenter (update available)",
     agentVersion: "1.2.0",
@@ -180,7 +182,7 @@ const ALL_STATUS_SOURCES: SourceModel[] = [
   }),
 
   // 3. Uploaded manually — no agent, onPremises with inventory
-  makeSource({
+  makeSourceModel({
     id: "src-uploaded-manually",
     name: "On-prem vCenter (uploaded)",
     onPremises: true,
@@ -188,7 +190,7 @@ const ALL_STATUS_SOURCES: SourceModel[] = [
   }),
 
   // 4. Uploaded manually — with agentVersionWarning → "N/A" (no popover)
-  makeSource({
+  makeSourceModel({
     id: "src-uploaded-manually-warning",
     name: "On-prem vCenter (uploaded, warning)",
     onPremises: true,
@@ -198,7 +200,7 @@ const ALL_STATUS_SOURCES: SourceModel[] = [
   }),
 
   // 3. Waiting for credentials
-  makeSource({
+  makeSourceModel({
     id: "src-waiting-creds",
     name: "Staging vCenter (waiting creds)",
     agent: makeAgent({
@@ -208,14 +210,14 @@ const ALL_STATUS_SOURCES: SourceModel[] = [
   }),
 
   // 4. Gathering initial inventory
-  makeSource({
+  makeSourceModel({
     id: "src-gathering",
     name: "QA vCenter (gathering inventory)",
     agent: makeAgent({ status: "gathering-initial-inventory" }),
   }),
 
   // 5. Error
-  makeSource({
+  makeSourceModel({
     id: "src-error",
     name: "Dev vCenter (error)",
     agent: makeAgent({
@@ -225,7 +227,7 @@ const ALL_STATUS_SOURCES: SourceModel[] = [
   }),
 
   // 6. Ready — agent version up to date
-  makeSource({
+  makeSourceModel({
     id: "src-up-to-date",
     name: "Production vCenter (up to date)",
     agent: makeAgent({ status: "up-to-date" }),
@@ -233,7 +235,7 @@ const ALL_STATUS_SOURCES: SourceModel[] = [
   }),
 
   // 7. Connected — in-place update available
-  makeSource({
+  makeSourceModel({
     id: "src-update-available",
     name: "Archive vCenter (update available)",
     agent: makeAgent({ status: "up-to-date", version: "1.2.0" }),
@@ -244,7 +246,7 @@ const ALL_STATUS_SOURCES: SourceModel[] = [
   }),
 
   // 8. Connected — outdated (new OVA required)
-  makeSource({
+  makeSourceModel({
     id: "src-outdated",
     name: "Legacy vCenter (outdated agent)",
     agent: makeAgent({ status: "up-to-date", version: "0.8.0" }),
@@ -402,7 +404,7 @@ describe("SourcesTable — all status states", () => {
   it('shows "Image downloaded" when not connected but agentVersion is set', () => {
     mockVm = makeBaseVm({
       sources: [
-        makeSource({
+        makeSourceModel({
           id: "src-ova-downloaded-only",
           name: "Image downloaded only",
           agentVersion: "1.4.0",
@@ -421,7 +423,7 @@ describe("SourcesTable — all status states", () => {
   it('shows "N/A" for the agent version of an uploaded-manually source', () => {
     mockVm = makeBaseVm({
       sources: [
-        makeSource({
+        makeSourceModel({
           id: "src-uploaded-only",
           name: "Uploaded only",
           onPremises: true,
@@ -441,7 +443,7 @@ describe("SourcesTable — all status states", () => {
   it('shows "N/A" without a popover when uploaded manually, even if agentVersionWarning is set', () => {
     mockVm = makeBaseVm({
       sources: [
-        makeSource({
+        makeSourceModel({
           id: "src-uploaded-warning",
           name: "Uploaded with warning",
           onPremises: true,
@@ -538,17 +540,17 @@ describe("SourcesTable — all status states", () => {
     const user = userEvent.setup();
     mockVm = makeBaseVm({
       sources: [
-        makeSource({
+        makeSourceModel({
           id: "src-up-to-date",
           name: "Alpha Up to date",
           agent: makeAgent({ status: "up-to-date" }),
         }),
-        makeSource({
+        makeSourceModel({
           id: "src-ova-downloaded",
           name: "Zulu OVA downloaded",
           agentVersion: "1.4.0",
         }),
-        makeSource({
+        makeSourceModel({
           id: "src-download-pending",
           name: "Mike Download pending",
         }),
@@ -580,18 +582,18 @@ describe("SourcesTable — all status states", () => {
     const user = userEvent.setup();
     mockVm = makeBaseVm({
       sources: [
-        makeSource({
+        makeSourceModel({
           id: "src-ready",
           name: "Zulu Ready",
           agent: makeAgent({ status: "up-to-date" }),
         }),
-        makeSource({
+        makeSourceModel({
           id: "src-manual",
           name: "Alpha Manual",
           onPremises: true,
           inventory: SAMPLE_INVENTORY,
         }),
-        makeSource({
+        makeSourceModel({
           id: "src-not-connected",
           name: "Beta Not connected",
         }),

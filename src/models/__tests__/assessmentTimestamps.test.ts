@@ -14,6 +14,27 @@ const collected = new Date("2026-06-18T08:20:00.000Z");
 const imported = new Date("2026-06-20T10:00:00.000Z");
 
 describe("assessmentTimestamps", () => {
+  it("reads collection time from the list summary", () => {
+    const summary = makeAssessmentV2Summary({ collectionTime: collected });
+    expect(getAssessmentDataCollectedMs(undefined, summary)).toBe(
+      collected.getTime(),
+    );
+  });
+
+  it("prefers summary collection time over cached detail inventory", () => {
+    const summaryCollected = new Date("2026-07-01T12:00:00.000Z");
+    const detailCollected = new Date("2026-06-01T12:00:00.000Z");
+    const summary = makeAssessmentV2Summary({
+      collectionTime: summaryCollected,
+    });
+    const assessment = makeAssessmentV2({
+      data: makeInventoryV2({ id: "vc-1", collectionTime: detailCollected }),
+    });
+    expect(getAssessmentDataCollectedMs(assessment, summary)).toBe(
+      summaryCollected.getTime(),
+    );
+  });
+
   it("reads collection time from the SDK v2 inventory", () => {
     const assessment = makeAssessmentV2({
       data: makeInventoryV2({ id: "vc-1", collectionTime: collected }),
@@ -51,6 +72,8 @@ describe("assessmentTimestamps", () => {
       data: makeInventoryV2({ id: "vc-1" }),
       groupsInventories: [],
     });
+    const summary = makeAssessmentV2Summary();
+    expect(getAssessmentDataCollectedMs(assessment, summary)).toBeUndefined();
     expect(getAssessmentDataCollectedMs(assessment)).toBeUndefined();
   });
 });

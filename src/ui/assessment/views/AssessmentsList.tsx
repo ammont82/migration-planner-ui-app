@@ -78,6 +78,7 @@ export const AssessmentsList: React.FC<AssessmentsListProps> = ({
 
       const dataCollectedMs = getAssessmentDataCollectedMs(
         assessmentDetails.get(id),
+        assessment,
       );
       const importedMs = getAssessmentImportedMs(assessment);
 
